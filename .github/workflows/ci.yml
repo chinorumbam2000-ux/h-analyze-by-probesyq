@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # exact tag: setup-uv publishes no floating major tag
         with:
           enable-cache: true
 
@@ -65,7 +65,7 @@ jobs:
     needs: foundation
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # exact tag: setup-uv publishes no floating major tag
         with:
           enable-cache: true
       - name: Install (locked)
