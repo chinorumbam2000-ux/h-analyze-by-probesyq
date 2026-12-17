@@ -1,6 +1,6 @@
-# Governed metric catalogue (Phase 3)
+# Governed metric catalogue
 
-This catalogue lists every metric the analytical model supports today. Each one names its source fact, grain, allowed dimensions, exclusions and limitations. Phase 4 will expose these through a semantic layer and API. Until then, this file is the contract. A metric that is not listed here is not governed and must not be shown.
+Every metric H-Analyze may show is defined once, in the machine-readable registry [`analytics/metrics/metrics.yml`](../analytics/metrics/metrics.yml), with its dimensions in [`dimensions.yml`](../analytics/metrics/dimensions.yml) and its disclosure and tier rules in [`policy.yml`](../analytics/metrics/policy.yml) ([ADR-007](adr/ADR-007-semantic-metrics-layer.md)). The query engine (`src/h_analyze/analytics`) compiles every result from those specs, and the catalogue tables in §3 and §4 are **generated from the registry** by `uv run h-analyze metrics docs`; a test fails if they drift. A metric that is not in the registry is not governed and must not be shown. Callers use the request contract in [analytical-api-contract.md](analytical-api-contract.md).
 
 The model behind it is described in [ADR-006](adr/ADR-006-analytical-model.md). The time rules are in [ADR-002](adr/ADR-002-time-and-calendar-semantics.md), and the supported events and stages in [ADR-003](adr/ADR-003-supported-workflow-stages.md).
 
@@ -8,17 +8,20 @@ The model behind it is described in [ADR-006](adr/ADR-006-analytical-model.md). 
 
 ## 1. Permanent rules
 
-1. **Median and P90 are calculated from detail rows at query time.** Use `quantile_cont(tat_minutes, p)` over the eligible rows of exactly one TAT definition, at the grain the user asked for. No model, macro, seed or column may store a median or percentile for later use. This is enforced in three places:
-   - `tests/test_no_preaggregation.py` scans every model and macro for percentile functions and percentile-named outputs, and every seed header for percentile columns.
-   - The dbt test `assert_no_precomputed_percentiles` checks built column names in the intermediate, core and ops schemas.
-   - `tests/test_percentiles.py` pins the interpolation and shows why the rule exists. On the fixture group medians 40 and 90, the median of medians is 65, while the true overall median is 60.
-2. **One TAT definition per statistic.** Never pool rows of different definitions into one percentile.
-3. **Eligible rows only.** Duration statistics use `is_tat_eligible = true`. Excluded rows are reported as counts and rates by reason, never silently dropped.
+1. **Median and P90 are calculated from detail rows at query time.** The engine compiles `quantile_cont(tat_minutes, p)` over the eligible rows of exactly one TAT definition, for exactly the group and filters requested. No model, macro, seed, column or registry entry may store a median or percentile for later use. Enforced by:
+   - `tests/test_no_preaggregation.py`: scans every model and macro for percentile functions and percentile-named outputs, and every seed header for percentile columns;
+   - the dbt test `assert_no_precomputed_percentiles`: checks built column names in the intermediate, core and ops schemas;
+   - the registry validator: a distribution metric may only read a `detail: true` source (the five core facts), and no metric may read a percentile-named column;
+   - `tests/test_analytics_engine.py`: engine medians and P90s equal a Python recomputation from the fixture detail rows for every group, and the overall median is not the median of the group medians;
+   - `tests/test_percentiles.py`: pins the interpolation. On the fixture group medians 40 and 90, the median of medians is 65, while the true overall median is 60.
+2. **One TAT definition per statistic.** A TAT request names exactly one `tat_definition`; rows of different definitions are never pooled into one percentile.
+3. **Eligible rows only.** Duration statistics use `is_tat_eligible = true`. Excluded rows are reported as counts and rates by reason (`quality_context` on every TAT result), never silently dropped.
 4. **Medians do not decompose.** Only sums and means of stages add up to a pathway total (§6).
-5. **No calendar analysis.** No date, weekday, week, month, quarter, season or year grouping, filter or trend on MIMIC data (ADR-002). The only time dimension is `dim_time_of_day` (hour, shift, day-part).
-6. **Small-n display rule** (enforced by the API and dashboard from Phase 4/5): show a median or mean only for n ≥ 10 and a P90 only for n ≥ 30. Otherwise show "n too small" with the count.
-7. **Targets are labelled.** A `demo_target` is shown as "Demo target". It is illustrative and has no clinical or regulatory standing.
-8. **Every number carries its tier.** `data_tier` (`open_demo` / `synthetic_fixture`) travels with every row. Demo values describe a 100-patient open sample, not BIDMC operations.
+5. **No calendar analysis.** No date, weekday, week, month, quarter, season or year grouping, filter or trend on MIMIC data (ADR-002). The engine rejects any such request with `calendar_analysis_unavailable`. The only time dimensions are hour of day, shift and part of day.
+6. **Small-n display rule** (enforced by the engine): a median or mean needs n ≥ 10 and a P90 needs n ≥ 30 (`min_n_display`). Internal results below it are flagged `below_display_min_n`; public results withhold the value.
+7. **Small-cell rule for public output:** patient-derived cells with 1 to 10 records are withheld and shown as `<11` ([data-policy.md](data-policy.md)).
+8. **Targets are labelled.** A `demo_target` is shown as "Demo target". It is illustrative and has no clinical or regulatory standing.
+9. **Every number carries its tier.** Every result carries `data_tier` with its label ("Open MIMIC demo · illustrative sample"). Demo values describe a 100-patient open sample, not BIDMC operations.
 
 ---
 
@@ -44,250 +47,188 @@ Read the definitions, with populations and limitations, from `main_core.dim_tat_
 
 ---
 
-## 3. Allowed dimensions
+## 3. Dimensions
 
-Join keys from the facts to the dimensions in `main_core`:
+A dimension applies to a metric only where the registry says so: its source must have the column, its workflow type must match the TAT definition's, and population or definition restrictions apply (for example, disposition is not offered for the admitted population, where every row is ADMITTED). The engine rejects every other pairing with `invalid_dimension_for_metric`. Calendar dimensions do not exist.
 
-| Dimension | Key | ED_VISIT definitions | LAB_SPECIMEN | LAB_RESULT |
-|---|---|---|---|---|
-| `dim_time_of_day` (hour, hour label, shift, day-part) | `start_hour_of_day` (`fct_turnaround_times`), `arrival_hour_of_day`, `collection_hour_of_day`, `path_start_hour_of_day` | ✓ | ✓ | ✓ |
-| `dim_acuity` | `acuity_key` | ✓ | | |
-| `dim_disposition` | `disposition_key` | ✓ (all-stays definitions only; the admitted population is a single disposition) | | |
-| `dim_arrival_mode` | `arrival_mode_key` | ✓ | | |
-| `dim_lab_priority` | `lab_priority_key` | | ✓ | ✓ |
-| lab category / fluid (`dim_lab_test` attributes) | `lab_category`, `lab_fluid` | | ✓ | ✓ |
-| `dim_lab_test` | `itemid` | | | ✓ |
-| `dim_care_unit` | `care_unit_key` | | ✓ | ✓ |
-| ED attribution | `ed_attribution_status` | | ✓ | ✓ |
-| result completeness | `result_completeness_status` | | ✓ (first result) | |
-
-**Not available:** date, weekday, week, month, quarter, season, year, comparison periods (ADR-002), and era (`dim_era` is deferred; see the ADR-002 revision).
+<!-- BEGIN GENERATED: dimension-catalogue (h-analyze metrics docs; edit analytics/metrics/*.yml, not this) -->
+| Key | Label | Sources | Applies to | Values | Filterable | Limitations |
+|---|---|---|---|---|---|---|
+| `hour_of_day` | Hour of day | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_ed_visits`, `fct_lab_specimens`, `fct_lab_results` | all listed sources | `main_core.dim_time_of_day` | yes | Hour of the START event (arrival or collection), not of the end event. |
+| `shift` | Shift | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_ed_visits`, `fct_lab_specimens`, `fct_lab_results` | all listed sources | `main_core.dim_time_of_day` | yes | Generic shift boundaries, not a specific hospital's staffing rota. |
+| `day_part` | Part of day | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_ed_visits`, `fct_lab_specimens`, `fct_lab_results` | all listed sources | `main_core.dim_time_of_day` | yes | - |
+| `acuity` | Triage acuity (ESI) | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_ed_visits` | workflow types ED_VISIT | `main_core.dim_acuity` | yes | - |
+| `arrival_mode` | Arrival mode | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_ed_visits` | workflow types ED_VISIT | `main_core.dim_arrival_mode` | yes | - |
+| `disposition` | ED disposition | `fct_turnaround_times`, `fct_ed_visits` | workflow types ED_VISIT; not population ED_STAYS_ADMITTED_WITH_LINKED_ADMISSION | `main_core.dim_disposition` | yes | Not offered for admitted-population definitions, where every row is ADMITTED. |
+| `lab_priority` | Lab priority | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `main_core.dim_lab_priority` | yes | - |
+| `lab_category` | Lab category | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | distinct values of the source column | yes | A specimen carrying tests of several categories takes its lowest-sorting category. |
+| `lab_test` | Lab test | `fct_turnaround_times`, `fct_lab_results` | workflow types LAB_RESULT | `main_core.dim_lab_test` | yes | Many tests have small volumes in the demo; check n before comparing tests. |
+| `care_unit` | Care unit at collection | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `main_core.dim_care_unit` | yes | Attribution by time window. UNATTRIBUTED, AMBIGUOUS and UNNAMED are explicit members. Location at collection, not the ordering or performing department. |
+| `ed_attribution` | ED attribution | `fct_turnaround_times`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `attributed`, `no_matching_ed_stay`, `ambiguous_stay_match` | yes | - |
+| `care_unit_attribution` | Care-unit attribution | `fct_turnaround_times`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `attributed`, `no_matching_transfer`, `ambiguous_care_unit_match` | yes | - |
+| `result_completeness` | Result completeness | `fct_turnaround_times`, `fct_lab_specimens` | workflow types LAB_SPECIMEN; only LAB_COLLECT_TO_FIRST_RESULT | `complete`, `partial`, `none` | yes | For TAT, only meaningful for first result; last result and spread exclude incomplete sets. |
+| `workflow_stage` | Workflow stage | `fct_workflow_stage_durations` | all listed sources | `main_core.dim_workflow_stage` | yes | - |
+| `exclusion_reason` | Exclusion reason | `fct_turnaround_times` | all listed sources | `main_config.seed_dq_reason_codes` | yes | - |
+| `target_status` | Target status | `fct_turnaround_times` | all listed sources | `within_target`, `approaching_target`, `outside_target`, `excluded`, `no_target` | yes | - |
+| `duration_bin` | Duration band | `fct_turnaround_times` | all listed sources | bands: 0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440+ min | no | Only eligible rows have a duration, so grouping by band drops excluded rows. |
+| `dq_reason` | Data-quality reason | `ops_data_quality_flags` | all listed sources | `main_config.seed_dq_reason_codes` | yes | - |
+| `dq_reason_kind` | Reason kind | `ops_data_quality_flags` | all listed sources | `scope_exclusion`, `data_exclusion`, `attribution`, `quality_flag` | yes | - |
+| `dq_scope` | Flag scope | `ops_data_quality_flags` | all listed sources | distinct values of the source column | yes | - |
+| `funnel_step` | Funnel step | `ops_tat_population_funnel` | all listed sources | `source_rows`, `staged_rows`, `workflow_instances`, `out_of_population`, `in_population`, `excluded`, `eligible` | yes | - |
+| `source_table` | Source table | `ops_source_reconciliation` | all listed sources | distinct values of the source column | yes | - |
+| `pipeline_layer` | Pipeline layer | `mart_pipeline_status` | all listed sources | `raw`, `config`, `staging`, `intermediate`, `core`, `ops` | yes | - |
+| `pipeline_node` | Relation | `mart_pipeline_status` | all listed sources | distinct values of the source column | yes | - |
+<!-- END GENERATED: dimension-catalogue -->
 
 ---
 
 ## 4. Metric catalogue
 
-Every TAT metric (A) takes one required parameter: `tat_definition_code`. Allowed dimensions follow that definition's workflow type (§3).
+Metric types are a closed set: **count**, **distribution** (median, P10/P25/P75/P90, mean), **rate**, **additive** (sums and stage means) and **derived** (stage share of pathway time). Every TAT metric needs one `tat_definition`; every stage metric needs one `pathway`.
 
-### A. TAT distribution metrics — source `main_core.fct_turnaround_times`
+<!-- BEGIN GENERATED: metric-catalogue (h-analyze metrics docs; edit analytics/metrics/*.yml, not this) -->
+#### Source `main_core.fct_turnaround_times` (one row per in-population workflow x TAT definition; requires `tat_definition`)
 
-#### `tat_population_volume` — Population volume
-| | |
-|---|---|
-| Business definition | Workflows in the definition's population, eligible or not |
-| Calculation | `count(*)` where `tat_definition_code = :d` |
-| Source fact / grain | `fct_turnaround_times`, one row per workflow × definition |
-| Allowed dimensions | §3 for the definition's workflow type |
-| Exclusions | None: this is the denominator |
-| Limitations | Workflows outside the population are not in the fact; they are counted in `ops_tat_population_funnel` |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `tat_population_volume` | Population volume | count | count of rows where all rows | workflows | - | yes |
+| `tat_eligible_volume` | Eligible volume | count | count of rows where `is_tat_eligible` | workflows | - | yes |
+| `tat_excluded_volume` | Excluded volume | count | count of rows where not `is_tat_eligible` | workflows | - | yes |
+| `tat_exclusion_rate` | Exclusion rate | rate | rows where not `is_tat_eligible` / rows where all rows | share | - | yes |
+| `tat_flagged_volume` | Flagged eligible volume | count | count of rows where `is_tat_eligible` and (`is_zero_duration_flagged` or `exceeds_review_threshold`) | workflows | - | yes |
+| `tat_review_flag_rate` | Review-flag rate | rate | rows where (`is_zero_duration_flagged` or `exceeds_review_threshold`) / rows where `is_tat_eligible` | share | - | yes |
+| `tat_zero_duration_flag_rate` | Zero-duration flag rate | rate | rows where `is_zero_duration_flagged` / rows where `is_tat_eligible` | share | - | yes |
+| `tat_review_threshold_flag_rate` | Above-review-threshold rate | rate | rows where `exceeds_review_threshold` / rows where `is_tat_eligible` | share | - | yes |
+| `tat_median_minutes` | Median TAT | distribution | median (`quantile_cont`, linear) of `tat_minutes` over detail rows where `is_tat_eligible`, computed per requested group at query time | minutes | 10 | yes |
+| `tat_p90_minutes` | P90 TAT | distribution | P90 (`quantile_cont`, linear) of `tat_minutes` over detail rows where `is_tat_eligible`, computed per requested group at query time | minutes | 30 | yes |
+| `tat_p10_minutes` | P10 TAT | distribution | P10 (`quantile_cont`, linear) of `tat_minutes` over detail rows where `is_tat_eligible`, computed per requested group at query time | minutes | 30 | yes |
+| `tat_p25_minutes` | P25 TAT (lower quartile) | distribution | P25 (`quantile_cont`, linear) of `tat_minutes` over detail rows where `is_tat_eligible`, computed per requested group at query time | minutes | 10 | yes |
+| `tat_p75_minutes` | P75 TAT (upper quartile) | distribution | P75 (`quantile_cont`, linear) of `tat_minutes` over detail rows where `is_tat_eligible`, computed per requested group at query time | minutes | 10 | yes |
+| `tat_mean_minutes` | Mean TAT | distribution | mean of `tat_minutes` where `is_tat_eligible` | minutes | 10 | yes |
+| `tat_total_minutes` | Total elapsed minutes | additive | sum of `tat_minutes` where `is_tat_eligible` | minutes | - | yes |
+| `tat_within_target_rate` | Share within target | rate | rows where `is_within_target` / rows where `is_tat_eligible` and `target_code` is not null | share | - | yes |
 
-#### `tat_eligible_volume` — Eligible volume
-| | |
-|---|---|
-| Business definition | Workflows whose duration is used in TAT statistics |
-| Calculation | `count(*) filter (where is_tat_eligible)` |
-| Source fact / grain | `fct_turnaround_times` |
-| Allowed dimensions | §3 |
-| Exclusions | Rows with any exclusion reason (§7) |
-| Limitations | Always shown next to the median and P90 it supports (small-n rule) |
+- **`tat_population_volume`**: Workflows in the TAT definition's population, eligible or not. *Excludes:* None. This is the denominator. *Limitations:* Workflows outside the population are not in the fact; ops_tat_population_funnel counts them.
+- **`tat_eligible_volume`**: Workflows whose duration is used in TAT statistics. *Excludes:* Rows with any exclusion reason. *Limitations:* Always shown next to the median and P90 it supports.
+- **`tat_excluded_volume`**: Workflows in the population that are not used for TAT statistics. *Excludes:* None. Group by exclusion_reason for the reasons. *Limitations:* Only the primary (lowest-precedence) reason is grouped; all reasons are in exclusion_reasons_all.
+- **`tat_exclusion_rate`**: Share of the population not used for the TAT statistic. *Excludes:* None. *Limitations:* Group by exclusion_reason (with tat_excluded_volume) to see why.
+- **`tat_flagged_volume`**: Eligible workflows flagged for review (implausible zero duration or above the review threshold). *Excludes:* Non-eligible rows. *Limitations:* Flags only; flagged rows stay in every statistic.
+- **`tat_review_flag_rate`**: Share of eligible rows flagged for review (zero duration where implausible, or above the definition's review threshold). *Excludes:* Non-eligible rows. *Limitations:* Flags only; flagged rows stay in every statistic. The two components are separate metrics.
+- **`tat_zero_duration_flag_rate`**: Share of eligible rows with an implausible duration of exactly 0 minutes. *Excludes:* Non-eligible rows. *Limitations:* Only for definitions where zero is implausible (flag_zero_duration); 0 for the others.
+- **`tat_review_threshold_flag_rate`**: Share of eligible rows above the definition's review threshold (e.g. ED stay over 72 h). *Excludes:* Non-eligible rows. *Limitations:* Long durations are kept (removing them would bias P90 down); the rate makes them visible.
+- **`tat_median_minutes`**: The middle duration of eligible workflows, computed at query time for the requested grouping and filters. *Excludes:* Non-eligible rows. *Limitations:* Non-additive. Never averaged, summed or re-medianed across groups. Linear interpolation, position 0.5 x (n - 1). *Notes:* comparable with targets.
+- **`tat_p90_minutes`**: The duration that 90% of eligible workflows do not exceed, computed at query time. *Excludes:* Non-eligible rows. Long durations are not removed (that would bias P90 down); they are flagged. *Limitations:* Non-additive. *Notes:* comparable with targets.
+- **`tat_p10_minutes`**: The duration that 10% of eligible workflows do not exceed (box-plot whisker). *Excludes:* Non-eligible rows. *Limitations:* Non-additive.
+- **`tat_p25_minutes`**: Lower quartile of eligible durations (box-plot box). *Excludes:* Non-eligible rows. *Limitations:* Non-additive.
+- **`tat_p75_minutes`**: Upper quartile of eligible durations (box-plot box). *Excludes:* Non-eligible rows. *Limitations:* Non-additive.
+- **`tat_mean_minutes`**: Average duration of eligible workflows. *Excludes:* Non-eligible rows. *Limitations:* Skewed by long tails. Shown beside the median, never instead of it. *Notes:* comparable with targets.
+- **`tat_total_minutes`**: Sum of eligible durations. Additive across groups of the same definition. *Excludes:* Non-eligible rows. *Limitations:* Scales with volume; compare shares or means, not raw totals, across groups of different size.
+- **`tat_within_target_rate`**: Share of eligible workflows at or below the applicable target (row-level, segment-aware). *Excludes:* Non-eligible rows; rows with no applicable target. *Limitations:* All current targets are demo targets (illustrative).
 
-#### `tat_exclusion_rate` — Exclusion rate (by reason)
-| | |
-|---|---|
-| Business definition | Share of the population not used for the TAT statistic, split by primary reason |
-| Calculation | `count(*) filter (where not is_tat_eligible) / count(*)`, grouped by `exclusion_reason` |
-| Source fact / grain | `fct_turnaround_times`; precomputed totals in `ops_tat_reconciliation` (counts, not percentiles) |
-| Allowed dimensions | §3 |
-| Exclusions | None |
-| Limitations | Only the primary (lowest-precedence) reason is grouped; all reasons are in `exclusion_reasons_all` |
+#### Source `main_core.fct_workflow_stage_durations` (one row per pathway workflow x stage; requires `pathway`)
 
-#### `tat_median_minutes` — Median TAT
-| | |
-|---|---|
-| Business definition | The middle duration of eligible workflows |
-| Calculation | `quantile_cont(tat_minutes, 0.5)` over eligible rows, **at query time**, at the requested grain |
-| Source fact / grain | `fct_turnaround_times` |
-| Allowed dimensions | §3 |
-| Exclusions | Non-eligible rows |
-| Limitations | Non-additive: never averaged, summed or re-medianed across groups. Linear interpolation, position 0.5 × (n − 1). n ≥ 10 to display |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `stage_mean_minutes` | Mean stage duration | additive | mean of `stage_minutes` where `is_complete_path` | minutes | 10 | yes |
+| `stage_total_minutes` | Total stage minutes | additive | sum of `stage_minutes` where `is_complete_path` | minutes | - | yes |
+| `stage_share_of_path_time` | Stage share of pathway time | derived | sum of `stage_minutes` / sum of `path_total_minutes` where `is_complete_path` | share | - | yes |
+| `complete_path_volume` | Complete paths | count | count of distinct `workflow_id` where `is_complete_path` | workflows | - | yes |
 
-#### `tat_p90_minutes` — 90th percentile TAT
-| | |
-|---|---|
-| Business definition | The duration that 90% of eligible workflows do not exceed |
-| Calculation | `quantile_cont(tat_minutes, 0.9)` over eligible rows, at query time |
-| Source fact / grain | `fct_turnaround_times` |
-| Allowed dimensions | §3 |
-| Exclusions | Non-eligible rows. Long durations are **not** removed (that would bias P90 down); they are flagged |
-| Limitations | Non-additive. n ≥ 30 to display |
+- **`stage_mean_minutes`**: Average time spent in one stage of a pathway, over complete paths. Stage means add up to the mean pathway total. *Excludes:* Paths where any stage or the total is not eligible. *Limitations:* Stage medians do NOT add up to the median total; only means and sums decompose. *Notes:* only grouped by `workflow_stage`.
+- **`stage_total_minutes`**: Sum of time spent in one stage over complete paths. *Excludes:* Incomplete paths. *Limitations:* Scales with the number of complete paths. *Notes:* only grouped by `workflow_stage`.
+- **`stage_share_of_path_time`**: Share of total pathway time spent in each stage (bottleneck share). Shares of one pathway sum to 100%. *Excludes:* Incomplete paths. *Limitations:* Time-weighted, so long paths dominate. It is not where the median patient waits. The ED pathway's stages are proxies (hospital admission time). *Notes:* only grouped by `workflow_stage`.
+- **`complete_path_volume`**: Workflows with every stage and the pathway total eligible. The denominator of stage metrics. *Excludes:* Incomplete paths. *Limitations:* Always shown next to stage metrics.
 
-#### `tat_mean_minutes` — Mean TAT
-| | |
-|---|---|
-| Business definition | Average duration of eligible workflows |
-| Calculation | `avg(tat_minutes)` over eligible rows |
-| Source fact / grain | `fct_turnaround_times` |
-| Allowed dimensions | §3 |
-| Exclusions | Non-eligible rows |
-| Limitations | Skewed by long tails (demo lab max 39,962 min). Shown beside the median, never instead of it. Additive across stages (§6) |
+#### Source `main_core.fct_ed_visits` (one row per ED stay)
 
-#### `tat_within_target_rate` — Share within target
-| | |
-|---|---|
-| Business definition | Share of eligible workflows at or below the applicable target |
-| Calculation | `avg(is_within_target::int)` over eligible rows with a target. Bands: `count(*)` by `target_band` |
-| Source fact / grain | `fct_turnaround_times` (`target_code`, `target_threshold_minutes`, `target_band`) |
-| Allowed dimensions | §3, but a segment target (e.g. `lab_priority`) is only meaningful within that segment |
-| Exclusions | Non-eligible rows; definitions with no target |
-| Limitations | All current targets are **demo targets** (§5) |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `ed_visit_volume` | ED visits | count | count of rows where all rows | stays | - | yes |
+| `ed_admitted_share` | Admitted share | rate | rows where `is_in_admitted_population` / rows where all rows | share | - | yes |
+| `ed_first_lab_coverage_rate` | Stays with an ED lab | rate | rows where `n_attributed_lab_specimens` > 0 / rows where all rows | share | - | yes |
+| `ed_pyxis_chart_coverage_rate` | Stays with Pyxis medication charting | rate | rows where `n_pyxis_rows_within_stay` > 0 / rows where all rows | share | - | yes |
 
-#### `tat_review_flag_rate` — Review-flag rate
-| | |
-|---|---|
-| Business definition | Share of eligible rows flagged for review: zero duration where implausible, or above the definition's review threshold |
-| Calculation | `avg(is_zero_duration_flagged::int)`, `avg(exceeds_review_threshold::int)` over eligible rows |
-| Source fact / grain | `fct_turnaround_times`; totals in `ops_data_quality_flags` |
-| Allowed dimensions | §3 |
-| Exclusions | Non-eligible rows |
-| Limitations | Flags only: flagged rows stay in every statistic |
+- **`ed_visit_volume`**: ED stays. *Excludes:* None. *Limitations:* Volume by hour is allowed; volume by date is not (ADR-002).
+- **`ed_admitted_share`**: Share of ED stays with disposition ADMITTED and a linked hospital admission. *Excludes:* None. *Limitations:* Stays with a hadm_id but another disposition (mostly observation stays) are not counted as admitted.
+- **`ed_first_lab_coverage_rate`**: Share of ED stays with at least one specimen collected during the stay. *Excludes:* None. *Limitations:* Time-window attribution; a specimen inside two overlapping stays counts for neither.
+- **`ed_pyxis_chart_coverage_rate`**: Share of ED stays with at least one Pyxis medication record charted during the stay. *Excludes:* None. *Limitations:* Pyxis covers medications dispensed through Pyxis only. Charting is not administration.
 
-### B. Stage decomposition — source `main_core.fct_workflow_stage_durations`
+#### Source `main_core.fct_lab_specimens` (one row per lab specimen)
 
-#### `stage_mean_minutes` — Mean stage duration
-| | |
-|---|---|
-| Business definition | Average time spent in one stage of a pathway, over complete paths |
-| Calculation | `avg(stage_minutes)` where `is_complete_path`, by `stage_code` |
-| Source fact / grain | `fct_workflow_stage_durations`, one row per workflow × stage |
-| Allowed dimensions | Those of the pathway's workflow type (§3), via `path_start_hour_of_day`, `acuity_key`, `arrival_mode_key`, `lab_priority_key`, `lab_category`, `care_unit_key` |
-| Exclusions | Paths where any stage or the total is not eligible |
-| Limitations | Means of stages add up to the mean path total on the same complete paths. Stage **medians do not** |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `lab_specimen_volume` | Lab specimens | count | count of rows where all rows | specimens | - | yes |
+| `lab_result_completeness_rate` | Complete result sets | rate | rows where `result_completeness_status` = `complete` / rows where all rows | share | - | yes |
+| `lab_point_of_care_like_share` | Point-of-care-like share | rate | rows where `scope_exclusion_reason` = `point_of_care_like` / rows where all rows | share | - | yes |
+| `lab_care_unit_attribution_rate` | Care-unit attribution rate | rate | rows where `care_unit_attribution_status` = `attributed` / rows where all rows | share | - | yes |
+| `lab_ed_attribution_rate` | ED attribution rate | rate | rows where `ed_attribution_status` = `attributed` / rows where all rows | share | - | yes |
 
-#### `stage_share_of_path_time` — Stage share of pathway time (bottleneck share)
-| | |
-|---|---|
-| Business definition | Share of total pathway time spent in each stage |
-| Calculation | `sum(stage_minutes) / sum(path_total_minutes)` over complete paths. Equivalently the stage mean ÷ total mean. Shares of a pathway sum to 100% |
-| Source fact / grain | `fct_workflow_stage_durations` (sum `path_total_minutes` over the rows of one stage, so each path is counted once) |
-| Allowed dimensions | As `stage_mean_minutes` |
-| Exclusions | Incomplete paths |
-| Limitations | Time-weighted: long paths dominate. Not "where the median patient waits". The ED pathway's stages are proxies (admittime) |
+- **`lab_specimen_volume`**: Lab specimens collected. *Excludes:* None. *Limitations:* No result values are modelled (minimisation).
+- **`lab_result_completeness_rate`**: Share of specimens whose every result has an availability time (storetime). *Excludes:* None. *Limitations:* A missing storetime may mean a cancelled or never-stored result; the source does not say which.
+- **`lab_point_of_care_like_share`**: Share of specimens in categories excluded from central-lab TAT (Blood Gas). *Excludes:* None. *Limitations:* Category-based inference (NULL priority, about 2-minute results in the demo), not a documented POC flag.
+- **`lab_care_unit_attribution_rate`**: Share of specimens attributed to exactly one care unit (transfers interval). *Excludes:* None. *Limitations:* Differs by design from ED attribution and can disagree at a boundary (ADR-006).
+- **`lab_ed_attribution_rate`**: Share of specimens attributed to exactly one ED stay (stay window). *Excludes:* None. *Limitations:* Differs by design from care-unit attribution (ADR-006).
 
-#### `complete_path_volume` — Complete paths
-| | |
-|---|---|
-| Business definition | Workflows with every stage and the total eligible |
-| Calculation | `count(distinct workflow_id) filter (where is_complete_path)` per pathway |
-| Source fact / grain | `fct_workflow_stage_durations` |
-| Allowed dimensions | As above |
-| Exclusions | n/a |
-| Limitations | Always shown next to stage metrics: it is their denominator |
+#### Source `main_core.fct_lab_results` (one row per lab result row)
 
-### C. ED visit metrics — source `main_core.fct_ed_visits`
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `lab_result_volume` | Lab results | count | count of rows where all rows | results | - | yes |
 
-#### `ed_visit_volume` — ED visits
-| | |
-|---|---|
-| Business definition | ED stays |
-| Calculation | `count(*)` |
-| Source fact / grain | `fct_ed_visits`, one row per stay |
-| Allowed dimensions | `arrival_hour_of_day` (→ `dim_time_of_day`), `acuity_key`, `disposition_key`, `arrival_mode_key` |
-| Exclusions | None |
-| Limitations | Volume by hour is allowed; volume by date is not (ADR-002) |
+- **`lab_result_volume`**: Lab result rows produced. *Excludes:* None. *Limitations:* No result values are modelled (minimisation).
 
-#### `ed_admitted_share` — Admitted share
-| | |
-|---|---|
-| Business definition | Share of ED stays in the admitted population (disposition ADMITTED with a linked admission) |
-| Calculation | `avg(is_in_admitted_population::int)` |
-| Source fact / grain | `fct_ed_visits` |
-| Allowed dimensions | As `ed_visit_volume`, except disposition |
-| Exclusions | None |
-| Limitations | Stays with a `hadm_id` but another disposition are **not** counted (`is_hadm_disposition_mismatch`, 22 in the demo, mostly observation stays) |
+#### Source `main_ops.ops_tat_population_funnel` (one row per TAT definition x funnel step; requires `tat_definition`)
 
-#### `ed_first_lab_coverage_rate` — Stays with an ED lab
-| | |
-|---|---|
-| Business definition | Share of ED stays with at least one specimen collected during the stay |
-| Calculation | `avg((n_attributed_lab_specimens > 0)::int)` |
-| Source fact / grain | `fct_ed_visits` |
-| Allowed dimensions | As `ed_visit_volume` |
-| Exclusions | None |
-| Limitations | Time-window attribution. A specimen inside two overlapping stays counts for neither |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `funnel_row_count` | Funnel rows | count | sum of `row_count` where all rows | rows | - | yes |
 
-#### `ed_pyxis_chart_coverage_rate` — Stays with Pyxis medication charting
-| | |
-|---|---|
-| Business definition | Share of ED stays with at least one Pyxis medication record charted during the stay |
-| Calculation | `avg((n_pyxis_rows_within_stay > 0)::int)` |
-| Source fact / grain | `fct_ed_visits` |
-| Allowed dimensions | As `ed_visit_volume` |
-| Exclusions | None |
-| Limitations | Pyxis covers medications dispensed through Pyxis only. Charting is not administration. Rows charted outside the stay are counted separately (`n_pyxis_rows_outside_stay`) |
+- **`funnel_row_count`**: Rows at each step from source file to metric for one TAT definition. *Excludes:* None. *Limitations:* Steps 1-2 count source rows; later steps count workflows. *Notes:* only grouped by `funnel_step`.
 
-### D. Lab metrics — sources `main_core.fct_lab_specimens`, `main_core.fct_lab_results`
+#### Source `main_ops.ops_data_quality_flags` (one row per reason code x scope)
 
-#### `lab_specimen_volume` / `lab_result_volume` — Lab volumes
-| | |
-|---|---|
-| Business definition | Specimens collected / result rows produced |
-| Calculation | `count(*)` on the respective fact |
-| Source fact / grain | `fct_lab_specimens` (one per specimen) / `fct_lab_results` (one per result row) |
-| Allowed dimensions | `collection_hour_of_day`, `lab_priority_key`, `lab_category`, `care_unit_key`, `ed_attribution_status`; results also `itemid` |
-| Exclusions | None |
-| Limitations | No result values are modelled (minimisation) |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `dq_flagged_rows` | Flagged rows | count | sum of `flagged_rows` where all rows | rows | - | yes |
+| `dq_base_rows` | Base rows | count | sum of `base_rows` where all rows | rows | - | yes |
+| `dq_flagged_rate` | Data-quality flag rate | rate | sum of `flagged_rows` / sum of `base_rows` where all rows | share | - | yes |
 
-#### `lab_result_completeness_rate` — Complete result sets
-| | |
-|---|---|
-| Business definition | Share of specimens whose every result has an availability time |
-| Calculation | `avg((result_completeness_status = 'complete')::int)`; also counts by status (complete / partial / none) |
-| Source fact / grain | `fct_lab_specimens` |
-| Allowed dimensions | As lab volumes |
-| Exclusions | None |
-| Limitations | `storetime` absence can mean the result was cancelled or never stored; the source does not say which |
+- **`dq_flagged_rows`**: Rows carrying an exclusion reason, attribution outcome or quality flag. Zero counts are listed. *Excludes:* None. *Limitations:* Describes this build's data only.
+- **`dq_base_rows`**: Rows a data-quality flag is measured against. *Excludes:* None. *Limitations:* Bases differ by scope; do not add bases across scopes.
+- **`dq_flagged_rate`**: Flagged rows out of the base rows of the flag's scope. *Excludes:* None. *Limitations:* Group by reason and scope; a rate pooled across scopes mixes different bases.
 
-#### `lab_point_of_care_like_share` — Point-of-care-like share
-| | |
-|---|---|
-| Business definition | Share of specimens in categories excluded from central-lab TAT (Blood Gas) |
-| Calculation | `avg((scope_exclusion_reason = 'point_of_care_like')::int)` |
-| Source fact / grain | `fct_lab_specimens` |
-| Allowed dimensions | As lab volumes |
-| Exclusions | None |
-| Limitations | Category-based inference (NULL priority, about 2-minute results in the demo), not a documented POC flag |
+#### Source `main_ops.ops_source_reconciliation` (one row per source table)
 
-#### `lab_care_unit_attribution_rate` / `lab_ed_attribution_rate` — Attribution coverage
-| | |
-|---|---|
-| Business definition | Share of specimens attributed to exactly one care unit / one ED stay |
-| Calculation | `avg((care_unit_attribution_status = 'attributed')::int)`; `avg((ed_attribution_status = 'attributed')::int)` |
-| Source fact / grain | `fct_lab_specimens` |
-| Allowed dimensions | `collection_hour_of_day`, `lab_priority_key`, `lab_category` |
-| Exclusions | None |
-| Limitations | The two rules differ by design (ADR-006 §8) and can disagree at a boundary |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `pipeline_raw_rows` | Raw rows | count | sum of `raw_rows` where all rows | rows | - | yes |
+| `pipeline_staged_rows` | Staged rows | count | sum of `staged_rows` where all rows | rows | - | yes |
+| `pipeline_rows_lost` | Rows lost | count | sum of `rows_lost` where all rows | rows | - | yes |
 
-### E. Data quality and pipeline — sources `main_ops.*`
+- **`pipeline_raw_rows`**: Rows loaded from each source file. *Excludes:* None. *Limitations:* Whole-table counts of the build's sources. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_staged_rows`**: Rows reaching the staging model of each source table. *Excludes:* None. *Limitations:* Whole-table counts. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_rows_lost`**: Raw rows not reaching staging. Must be 0. *Excludes:* None. *Limitations:* Whole-table counts. *Notes:* pipeline metadata (no small-cell suppression).
 
-#### `dq_flagged_rate` — Data-quality flag rate
-| | |
-|---|---|
-| Business definition | Rows carrying a given exclusion reason, attribution outcome or quality flag, out of the base rows of its scope |
-| Calculation | `flagged_rows / base_rows` (stored counts; the rate is a simple ratio, not a percentile) |
-| Source fact / grain | `ops_data_quality_flags`, one row per reason × scope |
-| Allowed dimensions | `reason_code`, `reason_kind`, `scope_code` |
-| Exclusions | None: zero counts are listed |
-| Limitations | Describes this build's data only |
+#### Source `main_ops.mart_pipeline_status` (one row per relation of the main build)
 
-#### `pipeline_rows_lost` / `pipeline_tests_failed` — Pipeline health
-| | |
-|---|---|
-| Business definition | Raw rows not reaching staging; failing data tests of the last build |
-| Calculation | `sum(rows_lost)` in `ops_source_reconciliation`; `sum(n_tests_failed)` in `mart_pipeline_status` |
-| Source fact / grain | One row per source table / per relation |
-| Allowed dimensions | `layer`, `node_name` |
-| Exclusions | None |
-| Limitations | `pipeline_run_completed_at` is the run time, **not** source freshness: demo sources are static, versioned files |
+| Key | Name | Type | Calculation | Unit | Min n | Public |
+|---|---|---|---|---|---|---|
+| `pipeline_relation_rows` | Relation rows | count | sum of `row_count` where all rows | rows | - | yes |
+| `pipeline_input_rows` | Input rows | count | sum of `input_row_count` where all rows | rows | - | yes |
+| `pipeline_eligible_rows` | Eligible rows | count | sum of `eligible_rows` where all rows | rows | - | yes |
+| `pipeline_excluded_rows` | Excluded rows | count | sum of `excluded_rows` where all rows | rows | - | yes |
+| `pipeline_tests_passed` | Tests passed | count | sum of `n_tests_passed` where all rows | tests | - | yes |
+| `pipeline_tests_warned` | Tests warned | count | sum of `n_tests_warned` where all rows | tests | - | yes |
+| `pipeline_tests_failed` | Tests failed | count | sum of `n_tests_failed` where all rows | tests | - | yes |
+
+- **`pipeline_relation_rows`**: Rows in each relation (source table, seed or model) of the last build. *Excludes:* None. *Limitations:* Whole-relation counts; summing across layers counts the same records several times. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_input_rows`**: Sum of rows in each relation's direct parents. *Excludes:* None. *Limitations:* A join reads its parents' rows; input rows need not equal output rows. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_eligible_rows`**: Eligible rows of relations that carry is_tat_eligible. *Excludes:* Relations without is_tat_eligible contribute nothing. *Limitations:* Whole-relation counts. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_excluded_rows`**: Excluded rows of relations that carry is_tat_eligible. *Excludes:* Relations without is_tat_eligible contribute nothing. *Limitations:* Whole-relation counts. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_tests_passed`**: Data and unit tests that passed, attached to or reading each relation. *Excludes:* None. *Limitations:* A singular test reading several relations is counted for each of them. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_tests_warned`**: Warning-severity tests that found rows (surfaced data-quality findings). *Excludes:* None. *Limitations:* A singular test reading several relations is counted for each of them. *Notes:* pipeline metadata (no small-cell suppression).
+- **`pipeline_tests_failed`**: Error-severity test failures of the last build. Always 0 when the build succeeded. *Excludes:* None. *Limitations:* none *Notes:* pipeline metadata (no small-cell suppression).
+<!-- END GENERATED: metric-catalogue -->
 
 ---
 
@@ -300,11 +241,12 @@ Every TAT metric (A) takes one required parameter: `tat_definition_code`. Allowe
 - `target_type` (`demo_target` | `cited_standard`) and `source_citation`;
 - applicability, effective context and the amber point (percent of the threshold).
 
-A specific segment overrides `all`. Bands for colour semantics ([dashboard-requirements.md](dashboard-requirements.md)):
+A specific segment overrides `all`. One governed status rule ([`targets.py`](../src/h_analyze/analytics/targets.py)) is used for row-level durations (the `target_status` column of `fct_turnaround_times`, which also has `excluded` and `no_target`) and for aggregate statistics such as a median; a test checks the two agree on every fixture row. Bands, with colours in [dashboard-requirements.md](dashboard-requirements.md):
 
 - `within_target`: at or below the amber point;
 - `approaching_target`: above the amber point, at or below the threshold;
-- `outside_target`: above the threshold.
+- `outside_target`: above the threshold;
+- `no_target`: no target applies (e.g. a lab statistic not restricted to one priority).
 
 | Target | Definition | Segment | Threshold | Type | Demo share within |
 |---|---|---|---|---|---|

@@ -1,7 +1,7 @@
 [project]
 name = "h-analyze"
-version = "0.2.0"
-description = "H-Analyze by ProbeSyQ: healthcare analytics engineering and decision intelligence (Phase 2 analytics foundation)."
+version = "0.3.0"
+description = "H-Analyze by ProbeSyQ: healthcare analytics engineering and decision intelligence (Phase 4 governed analytics layer)."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "Munyaradzi Chinorumba" }]

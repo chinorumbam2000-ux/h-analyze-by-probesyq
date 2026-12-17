@@ -9,6 +9,9 @@
 -- Targets (seed_tat_targets): the most specific matching segment wins over 'all'.
 -- target_band: within_target (<= amber point), approaching_target (amber point to
 -- threshold), outside_target (> threshold); NULL when not eligible or no target.
+-- target_status: the same bands plus 'excluded' and 'no_target', never NULL. The band
+-- rule is also applied to aggregate values by h_analyze.analytics.targets.target_status;
+-- tests/test_analytics_engine.py checks the two agree row by row.
 with evaluated as (
     select * from {{ ref('int_turnaround_times__evaluated') }}
 ),
@@ -97,6 +100,15 @@ select
         when tat_minutes <= target_threshold_minutes then 'approaching_target'
         else 'outside_target'
     end                                                    as target_band,
+    -- Composition of the WHOLE population for part-to-whole visuals (one row = one
+    -- category): excluded rows and rows of definitions without a target included.
+    case
+        when not is_tat_eligible then 'excluded'
+        when target_code is null then 'no_target'
+        when tat_minutes <= target_amber_from_minutes then 'within_target'
+        when tat_minutes <= target_threshold_minutes then 'approaching_target'
+        else 'outside_target'
+    end                                                    as target_status,
 
     {{ data_tier() }}                                      as data_tier
 from targeted

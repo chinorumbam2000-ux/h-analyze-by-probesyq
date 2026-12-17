@@ -11,6 +11,10 @@ DATA_DIR = REPO_ROOT / "data"
 MANIFEST_PATH = DATA_DIR / "source_manifest.yml"
 FIXTURES_DIR = DATA_DIR / "fixtures" / "synthetic"
 DBT_PROJECT_DIR = REPO_ROOT / "analytics" / "dbt"
+METRICS_DIR = REPO_ROOT / "analytics" / "metrics"
+DOCS_DIR = REPO_ROOT / "docs"
+# Generated public snapshots (gitignored, guarded by the leak guard). Never committed.
+GENERATED_DIR = REPO_ROOT / "generated"
 
 
 def raw_dir() -> Path:

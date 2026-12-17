@@ -1,0 +1,749 @@
+# H-Analyze governed metric registry: THE source of truth for metric meaning (ADR-007).
+#
+# - The query engine (src/h_analyze/analytics) compiles every metric from these specs.
+# - The catalogue in docs/metrics.md is generated from this file (`h-analyze metrics docs`)
+#   and a test fails if the two drift apart.
+# - Nothing here is SQL: columns are identifiers checked against the warehouse, and
+#   aggregations, operators and metric types are a closed set implemented in code.
+# - TAT definitions live in analytics/dbt/seeds/seed_tat_definitions.csv and targets in
+#   analytics/dbt/seeds/seed_tat_targets.csv; metrics reference them, never copy them.
+version: 1
+
+# ----------------------------------------------------------------------------- sources
+# A source is one governed relation built by dbt. `detail: true` marks a detail-grain fact:
+# only those may be read by distribution metrics (median, P90, mean), so a percentile is
+# always computed from detail rows at query time, never from a pre-aggregated table.
+# `parameter` is a request field the caller MUST give (one TAT definition or one pathway
+# per statistic); its allowed values come from the warehouse. `workflow_type` fixes the
+# workflow type for dimension checks.
+sources:
+  fct_turnaround_times:
+    relation: main_core.fct_turnaround_times
+    detail: true
+    grain: one row per in-population workflow x TAT definition
+    parameter: {name: tat_definition, column: tat_definition_code, lookup: tat_definitions}
+    quality_metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume,
+                      tat_exclusion_rate, tat_flagged_volume]
+  fct_workflow_stage_durations:
+    relation: main_core.fct_workflow_stage_durations
+    detail: true
+    grain: one row per pathway workflow x stage
+    parameter: {name: pathway, column: pathway_code, lookup: pathways}
+  fct_ed_visits:
+    relation: main_core.fct_ed_visits
+    detail: true
+    grain: one row per ED stay
+    workflow_type: ED_VISIT
+  fct_lab_specimens:
+    relation: main_core.fct_lab_specimens
+    detail: true
+    grain: one row per lab specimen
+    workflow_type: LAB_SPECIMEN
+  fct_lab_results:
+    relation: main_core.fct_lab_results
+    detail: true
+    grain: one row per lab result row
+    workflow_type: LAB_RESULT
+  ops_tat_population_funnel:
+    relation: main_ops.ops_tat_population_funnel
+    grain: one row per TAT definition x funnel step
+    parameter: {name: tat_definition, column: tat_definition_code, lookup: tat_definitions}
+  ops_data_quality_flags:
+    relation: main_ops.ops_data_quality_flags
+    grain: one row per reason code x scope
+  ops_source_reconciliation:
+    relation: main_ops.ops_source_reconciliation
+    grain: one row per source table
+  mart_pipeline_status:
+    relation: main_ops.mart_pipeline_status
+    grain: one row per relation of the main build
+
+# ------------------------------------------------------------------------ metric types
+# The closed set of metric types and the aggregations each may use.
+metric_types:
+  count: {aggregations: [count, count_distinct, sum]}
+  distribution: {aggregations: [quantile, mean]}
+  rate: {aggregations: [rate, ratio_of_sums]}
+  additive: {aggregations: [sum, mean]}
+  derived: {aggregations: [ratio_of_sums]}
+
+# Interpretation guidance carried in every response, so a future AI analyst can explain
+# a result without guessing. Keyed by metric type.
+interpretation:
+  count: "A count of records in this build's data tier. It describes the sample, not hospital-wide volume."
+  distribution: "Describes eligible workflows in this sample. Compare segments descriptively; differences are not causal and are not hospital-wide performance."
+  rate: "A share of the stated denominator in this sample. Always read it with its n."
+  additive: "Sums and means of stages add up across a pathway on complete paths. Medians do not."
+  derived: "Derived from additive quantities over complete paths; time-weighted, so long paths dominate."
+
+# ----------------------------------------------------------------------------- metrics
+# Fields:
+#   type, aggregation         closed sets above
+#   value_field               column aggregated (sum / mean / quantile / count_distinct)
+#   quantile                  0-1, for aggregation: quantile
+#   scope                     rows the metric uses (AND of conditions); also its denominator
+#   numerator                 condition for aggregation: rate (share of scope rows)
+#   numerator_field / denominator_field   for aggregation: ratio_of_sums
+#   sample_size               rows (default) | sum:<column>
+#   numerator_is_count        ratio_of_sums whose numerator counts records (small-cell rule applies to it)
+#   min_n_display             below this n the value is flagged (and withheld in public output)
+#   target_comparable         the statistic may be compared with the definition's target
+#   requires_dimension        the metric is only meaningful grouped by this dimension
+#   disclosure                patient_derived (small-cell policy applies) | pipeline_metadata
+# Condition ops: is_true, is_false, eq, ne, gt, is_not_null, any_true (list of columns).
+metrics:
+  # ---------------------------------------------------------------- A. TAT distribution
+  - key: tat_population_volume
+    display_name: Population volume
+    type: count
+    source: fct_turnaround_times
+    aggregation: count
+    unit: workflows
+    description: Workflows in the TAT definition's population, eligible or not.
+    exclusions: None. This is the denominator.
+    limitations:
+      - Workflows outside the population are not in the fact; ops_tat_population_funnel counts them.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_eligible_volume
+    display_name: Eligible volume
+    type: count
+    source: fct_turnaround_times
+    aggregation: count
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: workflows
+    description: Workflows whose duration is used in TAT statistics.
+    exclusions: Rows with any exclusion reason.
+    limitations:
+      - Always shown next to the median and P90 it supports.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_excluded_volume
+    display_name: Excluded volume
+    type: count
+    source: fct_turnaround_times
+    aggregation: count
+    scope: [{column: is_tat_eligible, op: is_false}]
+    unit: workflows
+    description: Workflows in the population that are not used for TAT statistics.
+    exclusions: None. Group by exclusion_reason for the reasons.
+    limitations:
+      - Only the primary (lowest-precedence) reason is grouped; all reasons are in exclusion_reasons_all.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_exclusion_rate
+    display_name: Exclusion rate
+    type: rate
+    source: fct_turnaround_times
+    aggregation: rate
+    numerator: [{column: is_tat_eligible, op: is_false}]
+    unit: share
+    description: Share of the population not used for the TAT statistic.
+    exclusions: None.
+    limitations:
+      - Group by exclusion_reason (with tat_excluded_volume) to see why.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_flagged_volume
+    display_name: Flagged eligible volume
+    type: count
+    source: fct_turnaround_times
+    aggregation: count
+    scope:
+      - {column: is_tat_eligible, op: is_true}
+      - {op: any_true, columns: [is_zero_duration_flagged, exceeds_review_threshold]}
+    unit: workflows
+    description: Eligible workflows flagged for review (implausible zero duration or above the review threshold).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Flags only; flagged rows stay in every statistic.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_review_flag_rate
+    display_name: Review-flag rate
+    type: rate
+    source: fct_turnaround_times
+    aggregation: rate
+    scope: [{column: is_tat_eligible, op: is_true}]
+    numerator:
+      - {op: any_true, columns: [is_zero_duration_flagged, exceeds_review_threshold]}
+    unit: share
+    description: Share of eligible rows flagged for review (zero duration where implausible, or above the definition's review threshold).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Flags only; flagged rows stay in every statistic. The two components are separate metrics.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_zero_duration_flag_rate
+    display_name: Zero-duration flag rate
+    type: rate
+    source: fct_turnaround_times
+    aggregation: rate
+    scope: [{column: is_tat_eligible, op: is_true}]
+    numerator: [{column: is_zero_duration_flagged, op: is_true}]
+    unit: share
+    description: Share of eligible rows with an implausible duration of exactly 0 minutes.
+    exclusions: Non-eligible rows.
+    limitations:
+      - Only for definitions where zero is implausible (flag_zero_duration); 0 for the others.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_review_threshold_flag_rate
+    display_name: Above-review-threshold rate
+    type: rate
+    source: fct_turnaround_times
+    aggregation: rate
+    scope: [{column: is_tat_eligible, op: is_true}]
+    numerator: [{column: exceeds_review_threshold, op: is_true}]
+    unit: share
+    description: Share of eligible rows above the definition's review threshold (e.g. ED stay over 72 h).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Long durations are kept (removing them would bias P90 down); the rate makes them visible.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_median_minutes
+    display_name: Median TAT
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: quantile
+    quantile: 0.5
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 10
+    target_comparable: true
+    description: The middle duration of eligible workflows, computed at query time for the requested grouping and filters.
+    exclusions: Non-eligible rows.
+    limitations:
+      - Non-additive. Never averaged, summed or re-medianed across groups.
+      - Linear interpolation, position 0.5 x (n - 1).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_p90_minutes
+    display_name: P90 TAT
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: quantile
+    quantile: 0.9
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 30
+    target_comparable: true
+    description: The duration that 90% of eligible workflows do not exceed, computed at query time.
+    exclusions: Non-eligible rows. Long durations are not removed (that would bias P90 down); they are flagged.
+    limitations:
+      - Non-additive.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_p10_minutes
+    display_name: P10 TAT
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: quantile
+    quantile: 0.1
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 30
+    description: The duration that 10% of eligible workflows do not exceed (box-plot whisker).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Non-additive.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_p25_minutes
+    display_name: P25 TAT (lower quartile)
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: quantile
+    quantile: 0.25
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 10
+    description: Lower quartile of eligible durations (box-plot box).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Non-additive.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_p75_minutes
+    display_name: P75 TAT (upper quartile)
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: quantile
+    quantile: 0.75
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 10
+    description: Upper quartile of eligible durations (box-plot box).
+    exclusions: Non-eligible rows.
+    limitations:
+      - Non-additive.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_mean_minutes
+    display_name: Mean TAT
+    type: distribution
+    source: fct_turnaround_times
+    aggregation: mean
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    min_n_display: 10
+    target_comparable: true
+    description: Average duration of eligible workflows.
+    exclusions: Non-eligible rows.
+    limitations:
+      - Skewed by long tails. Shown beside the median, never instead of it.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_total_minutes
+    display_name: Total elapsed minutes
+    type: additive
+    source: fct_turnaround_times
+    aggregation: sum
+    value_field: tat_minutes
+    scope: [{column: is_tat_eligible, op: is_true}]
+    unit: minutes
+    description: Sum of eligible durations. Additive across groups of the same definition.
+    exclusions: Non-eligible rows.
+    limitations:
+      - Scales with volume; compare shares or means, not raw totals, across groups of different size.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: tat_within_target_rate
+    display_name: Share within target
+    type: rate
+    source: fct_turnaround_times
+    aggregation: rate
+    scope:
+      - {column: is_tat_eligible, op: is_true}
+      - {column: target_code, op: is_not_null}
+    numerator: [{column: is_within_target, op: is_true}]
+    unit: share
+    description: Share of eligible workflows at or below the applicable target (row-level, segment-aware).
+    exclusions: Non-eligible rows; rows with no applicable target.
+    limitations:
+      - All current targets are demo targets (illustrative).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  # ---------------------------------------------------------------- B. stage decomposition
+  - key: stage_mean_minutes
+    display_name: Mean stage duration
+    type: additive
+    source: fct_workflow_stage_durations
+    aggregation: mean
+    value_field: stage_minutes
+    scope: [{column: is_complete_path, op: is_true}]
+    requires_dimension: workflow_stage
+    unit: minutes
+    min_n_display: 10
+    description: Average time spent in one stage of a pathway, over complete paths. Stage means add up to the mean pathway total.
+    exclusions: Paths where any stage or the total is not eligible.
+    limitations:
+      - Stage medians do NOT add up to the median total; only means and sums decompose.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: stage_total_minutes
+    display_name: Total stage minutes
+    type: additive
+    source: fct_workflow_stage_durations
+    aggregation: sum
+    value_field: stage_minutes
+    scope: [{column: is_complete_path, op: is_true}]
+    requires_dimension: workflow_stage
+    unit: minutes
+    description: Sum of time spent in one stage over complete paths.
+    exclusions: Incomplete paths.
+    limitations:
+      - Scales with the number of complete paths.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: stage_share_of_path_time
+    display_name: Stage share of pathway time
+    type: derived
+    source: fct_workflow_stage_durations
+    aggregation: ratio_of_sums
+    numerator_field: stage_minutes
+    denominator_field: path_total_minutes
+    scope: [{column: is_complete_path, op: is_true}]
+    requires_dimension: workflow_stage
+    unit: share
+    description: Share of total pathway time spent in each stage (bottleneck share). Shares of one pathway sum to 100%.
+    exclusions: Incomplete paths.
+    limitations:
+      - Time-weighted, so long paths dominate. It is not where the median patient waits.
+      - The ED pathway's stages are proxies (hospital admission time).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: complete_path_volume
+    display_name: Complete paths
+    type: count
+    source: fct_workflow_stage_durations
+    aggregation: count_distinct
+    value_field: workflow_id
+    scope: [{column: is_complete_path, op: is_true}]
+    unit: workflows
+    description: Workflows with every stage and the pathway total eligible. The denominator of stage metrics.
+    exclusions: Incomplete paths.
+    limitations:
+      - Always shown next to stage metrics.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  # ---------------------------------------------------------------- C. ED visits
+  - key: ed_visit_volume
+    display_name: ED visits
+    type: count
+    source: fct_ed_visits
+    aggregation: count
+    unit: stays
+    description: ED stays.
+    exclusions: None.
+    limitations:
+      - Volume by hour is allowed; volume by date is not (ADR-002).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: ed_admitted_share
+    display_name: Admitted share
+    type: rate
+    source: fct_ed_visits
+    aggregation: rate
+    numerator: [{column: is_in_admitted_population, op: is_true}]
+    unit: share
+    description: Share of ED stays with disposition ADMITTED and a linked hospital admission.
+    exclusions: None.
+    limitations:
+      - Stays with a hadm_id but another disposition (mostly observation stays) are not counted as admitted.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: ed_first_lab_coverage_rate
+    display_name: Stays with an ED lab
+    type: rate
+    source: fct_ed_visits
+    aggregation: rate
+    numerator: [{column: n_attributed_lab_specimens, op: gt, value: 0}]
+    unit: share
+    description: Share of ED stays with at least one specimen collected during the stay.
+    exclusions: None.
+    limitations:
+      - Time-window attribution; a specimen inside two overlapping stays counts for neither.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: ed_pyxis_chart_coverage_rate
+    display_name: Stays with Pyxis medication charting
+    type: rate
+    source: fct_ed_visits
+    aggregation: rate
+    numerator: [{column: n_pyxis_rows_within_stay, op: gt, value: 0}]
+    unit: share
+    description: Share of ED stays with at least one Pyxis medication record charted during the stay.
+    exclusions: None.
+    limitations:
+      - Pyxis covers medications dispensed through Pyxis only. Charting is not administration.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  # ---------------------------------------------------------------- D. lab
+  - key: lab_specimen_volume
+    display_name: Lab specimens
+    type: count
+    source: fct_lab_specimens
+    aggregation: count
+    unit: specimens
+    description: Lab specimens collected.
+    exclusions: None.
+    limitations:
+      - No result values are modelled (minimisation).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: lab_result_volume
+    display_name: Lab results
+    type: count
+    source: fct_lab_results
+    aggregation: count
+    unit: results
+    description: Lab result rows produced.
+    exclusions: None.
+    limitations:
+      - No result values are modelled (minimisation).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: lab_result_completeness_rate
+    display_name: Complete result sets
+    type: rate
+    source: fct_lab_specimens
+    aggregation: rate
+    numerator: [{column: result_completeness_status, op: eq, value: complete}]
+    unit: share
+    description: Share of specimens whose every result has an availability time (storetime).
+    exclusions: None.
+    limitations:
+      - A missing storetime may mean a cancelled or never-stored result; the source does not say which.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: lab_point_of_care_like_share
+    display_name: Point-of-care-like share
+    type: rate
+    source: fct_lab_specimens
+    aggregation: rate
+    numerator: [{column: scope_exclusion_reason, op: eq, value: point_of_care_like}]
+    unit: share
+    description: Share of specimens in categories excluded from central-lab TAT (Blood Gas).
+    exclusions: None.
+    limitations:
+      - Category-based inference (NULL priority, about 2-minute results in the demo), not a documented POC flag.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: lab_care_unit_attribution_rate
+    display_name: Care-unit attribution rate
+    type: rate
+    source: fct_lab_specimens
+    aggregation: rate
+    numerator: [{column: care_unit_attribution_status, op: eq, value: attributed}]
+    unit: share
+    description: Share of specimens attributed to exactly one care unit (transfers interval).
+    exclusions: None.
+    limitations:
+      - Differs by design from ED attribution and can disagree at a boundary (ADR-006).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: lab_ed_attribution_rate
+    display_name: ED attribution rate
+    type: rate
+    source: fct_lab_specimens
+    aggregation: rate
+    numerator: [{column: ed_attribution_status, op: eq, value: attributed}]
+    unit: share
+    description: Share of specimens attributed to exactly one ED stay (stay window).
+    exclusions: None.
+    limitations:
+      - Differs by design from care-unit attribution (ADR-006).
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  # ---------------------------------------------------------------- E. data quality and pipeline
+  - key: funnel_row_count
+    display_name: Funnel rows
+    type: count
+    source: ops_tat_population_funnel
+    aggregation: sum
+    value_field: row_count
+    requires_dimension: funnel_step
+    unit: rows
+    description: Rows at each step from source file to metric for one TAT definition.
+    exclusions: None.
+    limitations:
+      - Steps 1-2 count source rows; later steps count workflows.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: dq_flagged_rows
+    display_name: Flagged rows
+    type: count
+    source: ops_data_quality_flags
+    aggregation: sum
+    value_field: flagged_rows
+    unit: rows
+    description: Rows carrying an exclusion reason, attribution outcome or quality flag. Zero counts are listed.
+    exclusions: None.
+    limitations:
+      - Describes this build's data only.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: dq_base_rows
+    display_name: Base rows
+    type: count
+    source: ops_data_quality_flags
+    aggregation: sum
+    value_field: base_rows
+    unit: rows
+    description: Rows a data-quality flag is measured against.
+    exclusions: None.
+    limitations:
+      - Bases differ by scope; do not add bases across scopes.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: dq_flagged_rate
+    display_name: Data-quality flag rate
+    type: rate
+    source: ops_data_quality_flags
+    aggregation: ratio_of_sums
+    numerator_field: flagged_rows
+    denominator_field: base_rows
+    numerator_is_count: true
+    sample_size: sum:base_rows
+    unit: share
+    description: Flagged rows out of the base rows of the flag's scope.
+    exclusions: None.
+    limitations:
+      - Group by reason and scope; a rate pooled across scopes mixes different bases.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: pipeline_raw_rows
+    display_name: Raw rows
+    type: count
+    source: ops_source_reconciliation
+    aggregation: sum
+    value_field: raw_rows
+    unit: rows
+    description: Rows loaded from each source file.
+    exclusions: None.
+    limitations: [Whole-table counts of the build's sources.]
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_staged_rows
+    display_name: Staged rows
+    type: count
+    source: ops_source_reconciliation
+    aggregation: sum
+    value_field: staged_rows
+    unit: rows
+    description: Rows reaching the staging model of each source table.
+    exclusions: None.
+    limitations: [Whole-table counts.]
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_rows_lost
+    display_name: Rows lost
+    type: count
+    source: ops_source_reconciliation
+    aggregation: sum
+    value_field: rows_lost
+    unit: rows
+    description: Raw rows not reaching staging. Must be 0.
+    exclusions: None.
+    limitations: [Whole-table counts.]
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_relation_rows
+    display_name: Relation rows
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: row_count
+    unit: rows
+    description: Rows in each relation (source table, seed or model) of the last build.
+    exclusions: None.
+    limitations:
+      - Whole-relation counts; summing across layers counts the same records several times.
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_input_rows
+    display_name: Input rows
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: input_row_count
+    unit: rows
+    description: Sum of rows in each relation's direct parents.
+    exclusions: None.
+    limitations:
+      - A join reads its parents' rows; input rows need not equal output rows.
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_eligible_rows
+    display_name: Eligible rows
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: eligible_rows
+    unit: rows
+    description: Eligible rows of relations that carry is_tat_eligible.
+    exclusions: Relations without is_tat_eligible contribute nothing.
+    limitations: [Whole-relation counts.]
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_excluded_rows
+    display_name: Excluded rows
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: excluded_rows
+    unit: rows
+    description: Excluded rows of relations that carry is_tat_eligible.
+    exclusions: Relations without is_tat_eligible contribute nothing.
+    limitations: [Whole-relation counts.]
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_tests_passed
+    display_name: Tests passed
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: n_tests_passed
+    unit: tests
+    description: Data and unit tests that passed, attached to or reading each relation.
+    exclusions: None.
+    limitations:
+      - A singular test reading several relations is counted for each of them.
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_tests_warned
+    display_name: Tests warned
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: n_tests_warned
+    unit: tests
+    description: Warning-severity tests that found rows (surfaced data-quality findings).
+    exclusions: None.
+    limitations:
+      - A singular test reading several relations is counted for each of them.
+    disclosure: pipeline_metadata
+    public_demo_allowed: true
+
+  - key: pipeline_tests_failed
+    display_name: Tests failed
+    type: count
+    source: mart_pipeline_status
+    aggregation: sum
+    value_field: n_tests_failed
+    unit: tests
+    description: Error-severity test failures of the last build. Always 0 when the build succeeded.
+    exclusions: None.
+    limitations: []
+    disclosure: pipeline_metadata
+    public_demo_allowed: true

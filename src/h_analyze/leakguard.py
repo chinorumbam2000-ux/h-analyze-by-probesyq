@@ -28,7 +28,9 @@ FORBIDDEN_SUFFIXES = {
 }
 
 # Folders that must only ever contain their README / .gitkeep.
-GUARDED_DIRS = ("data/raw/", "data/external/", "data/credentialed/", "warehouse/")
+# generated/ holds public dashboard snapshots (h-analyze export-dashboard): generated
+# artefacts, never committed (ADR-007).
+GUARDED_DIRS = ("data/raw/", "data/external/", "data/credentialed/", "warehouse/", "generated/")
 GUARDED_DIR_ALLOWED_NAMES = {"README.md", ".gitkeep"}
 
 # MIMIC table names: a file named like one of these outside the synthetic fixture folder

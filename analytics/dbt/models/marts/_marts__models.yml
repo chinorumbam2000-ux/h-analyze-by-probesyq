@@ -191,6 +191,16 @@ models:
         data_tests:
           - accepted_values:
               arguments: {values: ['within_target', 'approaching_target', 'outside_target']}
+      - name: target_status
+        description: >
+          Target composition of the whole population: within_target, approaching_target,
+          outside_target, excluded (not eligible) or no_target (eligible, definition or
+          segment has no target). Never NULL, so categories form a true part-to-whole.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['within_target', 'approaching_target', 'outside_target', 'excluded', 'no_target']
       - name: data_tier
         data_tests:
           - not_null

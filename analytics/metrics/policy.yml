@@ -1,0 +1,75 @@
+# H-Analyze analytical policy: tiers, disclosure, targets, calendar rule, request limits (ADR-007).
+# These are H-Analyze project policies (docs/data-policy.md), not clauses of a data-use agreement.
+version: 1
+
+# ------------------------------------------------------------------ data tiers
+# Every result carries the tier of the build it came from (the facts' data_tier column).
+data_tiers:
+  open_demo:
+    label: "Open MIMIC demo · illustrative sample"
+    scope_note: >-
+      Computed from the open MIMIC-IV / MIMIC-IV-ED demo subsets (100 patients). An
+      illustrative sample: not hospital-wide performance, not a benchmark, not clinical advice.
+    public_export_allowed: true
+  synthetic_fixture:
+    label: "Synthetic test fixture · not real data"
+    scope_note: Hand-written synthetic rows that test the pipeline. They describe nothing real.
+    public_export_allowed: true
+  credentialed_full:
+    label: "Credentialed MIMIC-IV · local analysis only"
+    scope_note: >-
+      Computed locally from credentialed MIMIC-IV under the PhysioNet DUA. Results stay local;
+      they are never exported, published, sent to CI or sent to an external LLM.
+    public_export_allowed: false
+
+# ------------------------------------------------------------------ disclosure
+disclosure:
+  # Public outputs (audience: public, and every dashboard export) withhold any patient-derived
+  # cell whose record count is between 1 and public_min_cell_size - 1. Zero is shown.
+  public_min_cell_size: 11
+  suppressed_display: "<11"
+  # Internal (developer) queries are not suppressed: they show the value with its n and a flag.
+  internal_suppression: false
+  limitations:
+    - >-
+      Complementary suppression is not applied: in a public breakdown, a withheld cell could in
+      principle be recovered from the total minus the shown cells. Public exports are built only
+      from the open demo tier, whose rows are themselves openly published.
+
+# ------------------------------------------------------------------ targets
+# Targets are machine-readable in analytics/dbt/seeds/seed_tat_targets.csv (threshold,
+# comparator, unit, target_type, provenance, approaching band). This block only labels them.
+targets:
+  source_relation: main_config.seed_tat_targets
+  status_labels:
+    within_target: Within target
+    approaching_target: Approaching target
+    outside_target: Outside target
+    no_target: No target
+  target_type_labels:
+    demo_target: Demo target (illustrative, not a clinical standard)
+    cited_standard: Cited standard
+  # Segment dimension names used in seed_tat_targets.segment_dimension, mapped to dimension keys.
+  segment_dimensions:
+    lab_priority: lab_priority
+    acuity: acuity
+
+# ------------------------------------------------------------------ calendar rule
+# Request keys, dimension names and filter names matching any of these terms are rejected
+# before anything else is validated, with error code calendar_analysis_unavailable.
+calendar:
+  forbidden_terms: [date, dates, date_range, day, days, daily, weekday, weekdays, weekend, weekends,
+                    day_of_week, dow, week, weekly, month, monthly, quarter, quarterly, year, yearly,
+                    annual, yoy, year_over_year, mom, month_over_month, season, seasonal, calendar,
+                    period, previous_period, prior_period, trend, since, until, from_date, to_date,
+                    start_date, end_date, holiday]
+  message: >-
+    Calendar trend analysis is unavailable for this dataset because patient dates are shifted.
+    Use hour of day, shift, acuity, priority, care unit or other supported dimensions.
+
+# ------------------------------------------------------------------ request limits
+request_limits:
+  max_metrics: 8
+  max_dimensions: 2
+  max_filter_values: 50
+  max_limit: 1000

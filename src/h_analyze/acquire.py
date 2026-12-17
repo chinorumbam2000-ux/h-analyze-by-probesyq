@@ -8,6 +8,9 @@ and keeps it outside this repository (ADR-001, ADR-004). No credentials are used
 from __future__ import annotations
 
 import hashlib
+import http.client
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -25,6 +28,51 @@ class ChecksumError(RuntimeError):
 
 class CredentialedDataError(RuntimeError):
     """Raised on any attempt to acquire credentialed data automatically."""
+
+
+class UpstreamDownloadError(RuntimeError):
+    """The publisher could not be reached after bounded retries (network / upstream outage).
+
+    Distinct from ChecksumError (content problem) and from application errors: the CLI
+    reports it with its own exit code (3) so a transient PhysioNet outage is never
+    mistaken for an H-Analyze failure, and a persistent one is never masked.
+    """
+
+
+# Bounded retries for transient upstream failures. Checksum mismatches are never retried.
+RETRY_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = (5.0, 15.0)
+_RETRYABLE_HTTP = {408, 425, 429, 500, 502, 503, 504}
+
+
+def _is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in _RETRYABLE_HTTP
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError,
+                            http.client.IncompleteRead, http.client.RemoteDisconnected))
+
+
+def with_retries(action: Callable[[], object], what: str, *, attempts: int = RETRY_ATTEMPTS,
+                 backoff: tuple[float, ...] = RETRY_BACKOFF_SECONDS,
+                 sleep: Callable[[float], None] = time.sleep, log: Callable[[str], None] = print):
+    """Run `action`, retrying transient network errors a bounded number of times."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except Exception as exc:  # noqa: BLE001 - classified below
+            if not _is_transient(exc):
+                raise
+            if attempt == attempts:
+                raise UpstreamDownloadError(
+                    f"{what}: still failing after {attempts} attempts ({type(exc).__name__}: {exc}). "
+                    "This is a network or upstream (PhysioNet) availability problem, not an "
+                    "application error; re-run later."
+                ) from exc
+            delay = backoff[min(attempt - 1, len(backoff) - 1)] if backoff else 0.0
+            log(f"  transient error on {what} (attempt {attempt}/{attempts}: {type(exc).__name__}); "
+                f"retrying in {delay:g}s")
+            sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def sha256_of(path: Path) -> str:
@@ -97,16 +145,21 @@ def download_dataset(
     fetch: Callable[[str], bytes] = _fetch,
     download_to: Callable[[str, Path], None] = _download_to,
     log: Callable[[str], None] = print,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[Path]:
-    """Download every manifest file of an open dataset and verify SHA-256 checksums."""
+    """Download every manifest file of an open dataset and verify SHA-256 checksums.
+
+    Network calls are retried a bounded number of times on transient errors; persistent
+    failure raises UpstreamDownloadError. Checksum mismatches are never retried.
+    """
     if not dataset.is_open:
         raise CredentialedDataError(
             f"Refusing to download {dataset.key}: access is '{dataset.access}'. Credentialed "
             "MIMIC data is never downloaded automatically (ADR-004)."
         )
-    published = parse_checksum_list(
-        fetch(dataset.base_url + dataset.checksum_list).decode("utf-8")
-    )
+    list_url = dataset.base_url + dataset.checksum_list
+    raw_list = with_retries(lambda: fetch(list_url), f"{dataset.key} checksum list", sleep=sleep, log=log)
+    published = parse_checksum_list(raw_list.decode("utf-8"))  # type: ignore[union-attr]
     check_publisher_list(dataset, published)
 
     written: list[Path] = []
@@ -119,7 +172,9 @@ def download_dataset(
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_name(dest.name + ".part")
         try:
-            download_to(dataset.base_url + f.path, part)
+            url = dataset.base_url + f.path
+            with_retries(lambda url=url, part=part: download_to(url, part),
+                         f"{dataset.key}/{f.path}", sleep=sleep, log=log)
             actual = sha256_of(part)
             if actual != f.sha256:
                 raise ChecksumError(

@@ -1,0 +1,313 @@
+# H-Analyze governed dimension registry (ADR-007).
+#
+# A dimension is a way to group or filter a governed metric. Every dimension declares:
+#   columns          the fact column it reads, per source; a source not listed cannot use it
+#   workflow_types   for workflow-typed sources: the workflow types it is meaningful for
+#   exclude_populations / only_tat_definitions   finer applicability rules
+#   lookup           a governed dimension table supplying value, label and sort order
+#   values           OR a closed list of values (list order = sort order)
+#   (neither)        allowed values are the distinct values of the column in the source
+#   filterable       false = may group by it but not filter on it
+#   quality_context  false = per-group quality context is meaningless for this grouping
+#
+# Calendar dimensions (date, month, weekday, weekend, quarter, year...) do not exist and
+# are rejected by name: patient dates are shifted (ADR-002). See policy.yml -> calendar.
+version: 1
+
+# Histogram bin edges in minutes (duration_bin). The last bin is open-ended.
+duration_bin_edges: [0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440]
+
+dimensions:
+  # ------------------------------------------------------------------ time of day
+  - key: hour_of_day
+    label: Hour of day
+    description: Hour (00-23) of the workflow's start event. Shifted dates keep the time of day.
+    columns:
+      fct_turnaround_times: start_hour_of_day
+      fct_workflow_stage_durations: path_start_hour_of_day
+      fct_ed_visits: arrival_hour_of_day
+      fct_lab_specimens: collection_hour_of_day
+      fct_lab_results: collection_hour_of_day
+    lookup: {relation: main_core.dim_time_of_day, join_key: hour_of_day, value: hour_of_day,
+             label: hour_label, order: hour_of_day}
+    ordinal: true
+    limitations:
+      - Hour of the START event (arrival or collection), not of the end event.
+
+  - key: shift
+    label: Shift
+    description: Three 8-hour shifts derived from the start hour (seed_shifts).
+    columns:
+      fct_turnaround_times: start_hour_of_day
+      fct_workflow_stage_durations: path_start_hour_of_day
+      fct_ed_visits: arrival_hour_of_day
+      fct_lab_specimens: collection_hour_of_day
+      fct_lab_results: collection_hour_of_day
+    lookup: {relation: main_core.dim_time_of_day, join_key: hour_of_day, value: shift_code,
+             label: shift_label, order: shift_sort_order}
+    ordinal: true
+    limitations:
+      - Generic shift boundaries, not a specific hospital's staffing rota.
+
+  - key: day_part
+    label: Part of day
+    description: Four 6-hour parts of the day derived from the start hour (seed_day_parts).
+    columns:
+      fct_turnaround_times: start_hour_of_day
+      fct_workflow_stage_durations: path_start_hour_of_day
+      fct_ed_visits: arrival_hour_of_day
+      fct_lab_specimens: collection_hour_of_day
+      fct_lab_results: collection_hour_of_day
+    lookup: {relation: main_core.dim_time_of_day, join_key: hour_of_day, value: day_part_code,
+             label: day_part_label, order: day_part_sort_order}
+    ordinal: true
+
+  # ------------------------------------------------------------------ ED attributes
+  - key: acuity
+    label: Triage acuity (ESI)
+    description: Emergency Severity Index at triage; NOT_RECORDED when missing.
+    columns:
+      fct_turnaround_times: acuity_key
+      fct_workflow_stage_durations: acuity_key
+      fct_ed_visits: acuity_key
+    workflow_types: [ED_VISIT]
+    lookup: {relation: main_core.dim_acuity, join_key: acuity_key, value: acuity_key,
+             label: acuity_label, order: sort_order}
+    ordinal: true
+
+  - key: arrival_mode
+    label: Arrival mode
+    description: How the patient arrived at the ED.
+    columns:
+      fct_turnaround_times: arrival_mode_key
+      fct_workflow_stage_durations: arrival_mode_key
+      fct_ed_visits: arrival_mode_key
+    workflow_types: [ED_VISIT]
+    lookup: {relation: main_core.dim_arrival_mode, join_key: arrival_mode_key, value: arrival_mode_key,
+             label: arrival_mode_label, order: sort_order}
+
+  - key: disposition
+    label: ED disposition
+    description: Where the patient went when leaving the ED.
+    columns:
+      fct_turnaround_times: disposition_key
+      fct_ed_visits: disposition_key
+    workflow_types: [ED_VISIT]
+    exclude_populations: [ED_STAYS_ADMITTED_WITH_LINKED_ADMISSION]
+    lookup: {relation: main_core.dim_disposition, join_key: disposition_key, value: disposition_key,
+             label: disposition_label, order: sort_order}
+    limitations:
+      - Not offered for admitted-population definitions, where every row is ADMITTED.
+
+  # ------------------------------------------------------------------ lab attributes
+  - key: lab_priority
+    label: Lab priority
+    description: Order priority of the specimen (STAT, ROUTINE, NOT_RECORDED).
+    columns:
+      fct_turnaround_times: lab_priority_key
+      fct_workflow_stage_durations: lab_priority_key
+      fct_lab_specimens: lab_priority_key
+      fct_lab_results: lab_priority_key
+    workflow_types: [LAB_SPECIMEN, LAB_RESULT]
+    lookup: {relation: main_core.dim_lab_priority, join_key: lab_priority_key, value: lab_priority_key,
+             label: lab_priority_label, order: sort_order}
+
+  - key: lab_category
+    label: Lab category
+    description: Laboratory category of the specimen's tests (d_labitems.category).
+    columns:
+      fct_turnaround_times: lab_category
+      fct_workflow_stage_durations: lab_category
+      fct_lab_specimens: lab_category
+      fct_lab_results: lab_category
+    workflow_types: [LAB_SPECIMEN, LAB_RESULT]
+    limitations:
+      - A specimen carrying tests of several categories takes its lowest-sorting category.
+
+  - key: lab_test
+    label: Lab test
+    description: Individual lab test (d_labitems item). Result-level only.
+    columns:
+      fct_turnaround_times: itemid
+      fct_lab_results: itemid
+    workflow_types: [LAB_RESULT]
+    lookup: {relation: main_core.dim_lab_test, join_key: itemid, value: itemid,
+             label: lab_test_label, order: lab_test_label}
+    limitations:
+      - Many tests have small volumes in the demo; check n before comparing tests.
+
+  - key: care_unit
+    label: Care unit at collection
+    description: Care unit whose transfer interval contains the specimen collection time.
+    columns:
+      fct_turnaround_times: care_unit_key
+      fct_workflow_stage_durations: care_unit_key
+      fct_lab_specimens: care_unit_key
+      fct_lab_results: care_unit_key
+    workflow_types: [LAB_SPECIMEN, LAB_RESULT]
+    lookup: {relation: main_core.dim_care_unit, join_key: care_unit_key, value: care_unit_key,
+             label: care_unit_name, order: care_unit_name}
+    limitations:
+      - Attribution by time window. UNATTRIBUTED, AMBIGUOUS and UNNAMED are explicit members.
+      - Location at collection, not the ordering or performing department.
+
+  - key: ed_attribution
+    label: ED attribution
+    description: Whether the specimen was collected during exactly one ED stay.
+    columns:
+      fct_turnaround_times: ed_attribution_status
+      fct_lab_specimens: ed_attribution_status
+      fct_lab_results: ed_attribution_status
+    workflow_types: [LAB_SPECIMEN, LAB_RESULT]
+    values:
+      - {value: attributed, label: During an ED stay}
+      - {value: no_matching_ed_stay, label: Not during an ED stay}
+      - {value: ambiguous_stay_match, label: Ambiguous (overlapping ED stays)}
+
+  - key: care_unit_attribution
+    label: Care-unit attribution
+    description: Whether the specimen matched exactly one transfer interval.
+    columns:
+      fct_turnaround_times: care_unit_attribution_status
+      fct_lab_specimens: care_unit_attribution_status
+      fct_lab_results: care_unit_attribution_status
+    workflow_types: [LAB_SPECIMEN, LAB_RESULT]
+    values:
+      - {value: attributed, label: Attributed to one care unit}
+      - {value: no_matching_transfer, label: No matching transfer interval}
+      - {value: ambiguous_care_unit_match, label: Ambiguous (overlapping intervals)}
+
+  - key: result_completeness
+    label: Result completeness
+    description: Whether every result of the specimen has an availability time.
+    columns:
+      fct_turnaround_times: result_completeness_status
+      fct_lab_specimens: result_completeness_status
+    workflow_types: [LAB_SPECIMEN]
+    only_tat_definitions: [LAB_COLLECT_TO_FIRST_RESULT]
+    values:
+      - {value: complete, label: All results available}
+      - {value: partial, label: Some results missing storetime}
+      - {value: none, label: No result has storetime}
+    limitations:
+      - For TAT, only meaningful for first result; last result and spread exclude incomplete sets.
+
+  # ------------------------------------------------------------------ workflow and eligibility
+  - key: workflow_stage
+    label: Workflow stage
+    description: Stage of a governed pathway (seed_workflow_stages).
+    columns:
+      fct_workflow_stage_durations: stage_code
+    lookup: {relation: main_core.dim_workflow_stage, join_key: stage_code, value: stage_code,
+             label: stage_label, order: stage_order}
+    ordinal: true
+
+  - key: exclusion_reason
+    label: Exclusion reason
+    description: Primary reason a workflow is not used for the TAT statistic.
+    columns:
+      fct_turnaround_times: exclusion_reason
+    lookup: {relation: main_config.seed_dq_reason_codes, join_key: reason_code, value: reason_code,
+             label: reason_code, order: precedence}
+    null_label: Eligible (no exclusion)
+    quality_context: false
+
+  - key: target_status
+    label: Target status
+    description: Row-level target status (governed band rule; excluded rows are a separate part).
+    columns:
+      fct_turnaround_times: target_status
+    values:
+      - {value: within_target, label: Within target}
+      - {value: approaching_target, label: Approaching target}
+      - {value: outside_target, label: Outside target}
+      - {value: excluded, label: Excluded from TAT}
+      - {value: no_target, label: No target}
+    quality_context: false
+
+  - key: duration_bin
+    label: Duration band
+    description: Histogram band of the eligible duration (edges in duration_bin_edges).
+    columns:
+      fct_turnaround_times: tat_minutes
+    computed: duration_bin
+    eligible_only: true
+    filterable: false
+    ordinal: true
+    quality_context: false
+    limitations:
+      - Only eligible rows have a duration, so grouping by band drops excluded rows.
+
+  # ------------------------------------------------------------------ data quality and pipeline
+  - key: dq_reason
+    label: Data-quality reason
+    description: Reason code of an exclusion, attribution outcome or quality flag.
+    columns:
+      ops_data_quality_flags: reason_code
+    lookup: {relation: main_config.seed_dq_reason_codes, join_key: reason_code, value: reason_code,
+             label: reason_code, order: precedence}
+    quality_context: false
+
+  - key: dq_reason_kind
+    label: Reason kind
+    description: Kind of data-quality reason.
+    columns:
+      ops_data_quality_flags: reason_kind
+    values:
+      - {value: scope_exclusion, label: Scope exclusion}
+      - {value: data_exclusion, label: Data exclusion}
+      - {value: attribution, label: Attribution outcome}
+      - {value: quality_flag, label: Quality flag (kept)}
+    quality_context: false
+
+  - key: dq_scope
+    label: Flag scope
+    description: The TAT definition, workflow type or source table a flag is measured on.
+    columns:
+      ops_data_quality_flags: scope_code
+    quality_context: false
+
+  - key: funnel_step
+    label: Funnel step
+    description: Step from source rows to eligible workflows.
+    columns:
+      ops_tat_population_funnel: step_code
+    values:
+      - {value: source_rows, label: Source rows}
+      - {value: staged_rows, label: Staged rows}
+      - {value: workflow_instances, label: Workflow instances}
+      - {value: out_of_population, label: Outside population}
+      - {value: in_population, label: In population}
+      - {value: excluded, label: Excluded}
+      - {value: eligible, label: Eligible}
+    ordinal: true
+    quality_context: false
+
+  - key: source_table
+    label: Source table
+    description: Source table of the build.
+    columns:
+      ops_source_reconciliation: source_table
+    quality_context: false
+
+  - key: pipeline_layer
+    label: Pipeline layer
+    description: Layer of a relation in the build.
+    columns:
+      mart_pipeline_status: layer
+    values:
+      - {value: raw, label: Raw}
+      - {value: config, label: Config (seeds)}
+      - {value: staging, label: Staging}
+      - {value: intermediate, label: Intermediate}
+      - {value: core, label: Core}
+      - {value: ops, label: Ops}
+    ordinal: true
+    quality_context: false
+
+  - key: pipeline_node
+    label: Relation
+    description: One relation (source table, seed or model) of the build.
+    columns:
+      mart_pipeline_status: node_name
+    quality_context: false

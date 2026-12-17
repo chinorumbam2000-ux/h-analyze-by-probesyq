@@ -3,9 +3,15 @@ name: CI
 # Runs without secrets and without credentialed data.
 #  - foundation: leak guard, lint, dbt parse/compile, full pipeline on SYNTHETIC fixtures
 #                (dbt build + data tests + unit tests), pytest. Linux and Windows.
+#                Also validates the governed metric registry and its generated docs.
 #  - open-demo:  downloads the OPEN MIMIC demo files from PhysioNet, verifies SHA-256,
-#                builds the warehouse, runs the demo reconciliation tests and generates
-#                dbt docs (as a build check only: docs are never uploaded or deployed).
+#                builds the warehouse, runs the demo tests, validates the registry against
+#                the demo, runs governed CLI queries (including a rejected calendar request),
+#                exports the public snapshot (as a check only: not uploaded or deployed) and
+#                generates dbt docs (build check only).
+#                Downloads retry transient network errors a bounded number of times. A
+#                persistent PhysioNet outage fails with exit code 3 and an "Upstream download
+#                failed" annotation, so it is not mistaken for an application failure.
 
 on:
   push:
@@ -49,6 +55,11 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+      - name: Governed metric registry (static checks + generated docs in sync)
+        run: |
+          uv run h-analyze metrics validate --target fixtures
+          uv run h-analyze metrics docs --check
+
       - name: dbt deps / parse / compile (fixtures target)
         run: |
           uv run h-analyze load --target fixtures
@@ -56,7 +67,7 @@ jobs:
           uv run h-analyze dbt --target fixtures -- parse
           uv run h-analyze dbt --target fixtures -- compile
 
-      - name: Tests (fixture pipeline build, data tests, unit tests, percentiles, acquisition)
+      - name: Tests (fixture pipeline, data/unit tests, percentiles, acquisition, analytics layer, export)
         run: uv run pytest -q
 
   open-demo:
@@ -73,11 +84,37 @@ jobs:
         run: uv sync --locked
       - name: Download open demo files + verify checksums + build + reconcile
         run: uv run h-analyze build --target demo
-      - name: Demo reconciliation tests
+      - name: Demo tests (reconciliation, governed engine values, public export)
         run: uv run pytest -q -m demo
+      - name: Registry validated against the demo warehouse
+        run: uv run h-analyze metrics validate --target demo
+      - name: Governed CLI queries
+        run: |
+          uv run h-analyze query --metric tat_median_minutes --metric tat_p90_minutes \
+            --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by lab_priority --compare-to-target
+          uv run h-analyze query --metric tat_p90_minutes --tat-definition ED_ARRIVAL_TO_DEPARTURE --by acuity
+          uv run h-analyze query --metric tat_within_target_rate \
+            --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by lab_priority
+          uv run h-analyze query --metric tat_median_minutes --metric tat_eligible_volume \
+            --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by care_unit \
+            --order-by tat_median_minutes:desc --limit 15 --public
+      - name: Calendar request is rejected (expects exit status 2)
+        run: |
+          set +e
+          uv run h-analyze query --metric tat_median_minutes \
+            --tat-definition ED_ARRIVAL_TO_DEPARTURE --filter month=2150-03 --json > rejection.json
+          rc=$?
+          set -e
+          cat rejection.json
+          test "$rc" -eq 2
+          grep -q calendar_analysis_unavailable rejection.json
+          rm rejection.json
+      - name: Public dashboard snapshot export (check only; not uploaded or deployed)
+        run: uv run h-analyze export-dashboard --target demo
       - name: dbt docs generate (build check only; not uploaded or deployed)
         run: uv run h-analyze docs --target demo
       - name: Confirm downloaded data is not tracked by git
         run: |
-          test -z "$(git ls-files data/raw warehouse | grep -v README.md)"
+          test -z "$(git ls-files data/raw warehouse generated | grep -v README.md)"
+          test -z "$(git status --porcelain --untracked-files=all | grep -v '^??' || true)"
           uv run h-analyze check-leaks
