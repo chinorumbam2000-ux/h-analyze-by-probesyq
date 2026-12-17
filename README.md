@@ -6,28 +6,56 @@
 
 H-Analyze turns healthcare operational data into **tested analytical models and governed metrics**, through a reproducible analytics-engineering pipeline. Later phases build interactive decision-support dashboards and evidence-grounded AI analysis on top. The flagship use case is **turnaround-time (TAT) analytics** for emergency department and laboratory workflows, built on real de-identified clinical data from MIMIC.
 
-> **Current phase: 2, analytics-engineering foundation.** The data pipeline, event model, first TAT fact, data-quality tests, reconciliation and CI are built and passing. Not built yet: dashboard, API and AI assistant (Phases 4–7). A public, no-login recruiter demo is a permanent requirement of the project ([blueprint §15.1](docs/master-blueprint.md)).
+> **Current phase: 3, analytical model.** Built and passing:
+>
+> - the data pipeline and event model;
+> - one TAT interval engine, with 9 definitions;
+> - dimensions, ED, lab and stage facts;
+> - demo targets, data-quality flags, the reconciliation funnel and a pipeline-status mart;
+> - the governed metric catalogue;
+> - CI.
+>
+> Not built yet: semantic layer and API (Phase 4), dashboard (Phase 5) and AI assistant (Phase 6). A public, no-login recruiter demo is a permanent requirement of the project ([blueprint §15.1](docs/master-blueprint.md)).
 
-## What Phase 2 proves
+## What the model does
 
 ```text
 open MIMIC demo files ──► checksum-verified download ──► DuckDB raw layer
-   ──► dbt staging (typed, flagged) ──► shared event model (ED + lab)
-   ──► config-driven TAT evaluation ──► fct_turnaround_times ──► tests + row reconciliation
+   ──► dbt staging (typed, flagged) ──► linkage (admission, ED window, care unit, Pyxis)
+   ──► shared event model (ED + lab specimen + lab result) ──► ONE config-driven TAT engine
+   ──► dimensions + facts (TAT, ED visits, lab specimens, lab results, workflow stages)
+   ──► ops marts (reconciliation funnel, DQ flags, pipeline status) ──► tests + docs
 ```
 
 - **Reproducible from source.** One command downloads the open demos from PhysioNet, checks them against pinned SHA-256 values, rebuilds DuckDB from scratch and runs every model and test.
-- **Honest timestamps.** Only stages the source actually records are modelled: ED arrival → departure, and lab collection → result *available in the lab system*. MIMIC has no triage, verification or interface times, and the project says so ([ADR-003](docs/adr/ADR-003-supported-workflow-stages.md)). Because MIMIC shifts dates per patient, calendar trends are blocked by a test ([ADR-002](docs/adr/ADR-002-time-and-calendar-semantics.md)).
+- **Honest timestamps.** Only stages the source actually records are modelled:
+  - ED arrival, departure and the hospital-admission time, labelled as a *proxy*;
+  - lab collection and result *available in the lab system*;
+  - Pyxis medication *charting*, never called "administration".
+
+  MIMIC has no triage, verification or interface times, and the project says so ([ADR-003](docs/adr/ADR-003-supported-workflow-stages.md)). Because MIMIC shifts dates per patient, calendar trends are blocked by a test ([ADR-002](docs/adr/ADR-002-time-and-calendar-semantics.md)).
+- **One definition drives every number.** All durations in all facts come from one interval engine configured by seeds ([ADR-006](docs/adr/ADR-006-analytical-model.md)). Medians and P90s are always computed at query time from detail rows; tests forbid storing them.
 - **No silent data loss.** Bad rows are kept and flagged with controlled reason codes. Every workflow is accounted for: population = eligible + excluded by reason, and a test enforces it.
-- **Configuration, not hard-coding.** TAT definitions, the source-to-canonical event map, reason codes and scope rules are version-controlled seeds.
-- **Tested.** On the demo, `dbt build` runs 112 nodes: models, seeds, generic, singular and unit tests. Pytest covers the pipeline end to end on synthetic fixtures with exact expected medians and P90s. CI runs on Linux and Windows with no secrets.
+- **Configuration, not hard-coding.** Version-controlled seeds hold:
+  - TAT definitions, populations and the source-to-canonical event map;
+  - workflow pathways and stages, and demo targets;
+  - reason codes, scope rules and dimension domains.
+- **Tested.** On the demo, `dbt build` runs 341 nodes: models, seeds, generic, singular and unit tests. Pytest (186 tests) covers the pipeline end to end on synthetic fixtures, with exact expected durations, medians and P90s. CI runs on Linux and Windows with no secrets.
 
 Demo result (illustrative, 100-patient open demo):
 
-| TAT definition | Population | Eligible | Excluded | Median / P90 |
-|---|---|---|---|---|
-| ED length of stay | 222 stays | 222 | 0 | 350.5 / 943.2 min |
-| Lab collection → first result available | 11,122 specimens | 9,202 | 1,269 point-of-care-like · 651 no result time | 66 / 173 min |
+| TAT definition | Population | Eligible | Median / P90 (min) |
+|---|---|---|---|
+| ED length of stay | 222 stays | 222 | 350.5 / 943.2 |
+| ED arrival → hospital admission time (proxy) | 150 admitted stays | 149 | 255 / 613.6 |
+| Hospital admission time → ED departure (boarding proxy) | 150 admitted stays | 150 | 79 / 143.5 |
+| ED arrival → first lab collection | 203 stays with an ED lab | 203 | 50 / 177.8 |
+| ED arrival → first Pyxis medication charting | 175 stays with Pyxis charting | 175 | 113 / 305.6 |
+| Lab collection → first result available | 11,122 specimens | 9,202 | 66 / 173 |
+| Lab collection → last result available | 11,122 specimens | 9,003 | 74 / 304 |
+| Lab collection → result available, per test | 107,727 results | 97,406 | 70 / 189 |
+
+Every exclusion is counted by reason. The full list is in [docs/metrics.md](docs/metrics.md).
 
 ## Quick start (Windows, macOS or Linux)
 
@@ -47,7 +75,8 @@ uv run pytest                   # Python + end-to-end fixture tests (+ demo chec
 | `uv run h-analyze verify` | Re-verify local files' checksums |
 | `uv run h-analyze build [--target fixtures]` | Full rebuild of the demo (default) or synthetic-fixture warehouse |
 | `uv run h-analyze dbt -- <args>` | Any dbt command against the warehouse, e.g. `-- debug`, `-- test --select staging`, `-- docs generate` |
-| `uv run h-analyze reconcile` | Print source → staging and TAT population reconciliation |
+| `uv run h-analyze reconcile` | Trace source → staging → workflows → population → eligible / excluded, fact grain and DQ flags |
+| `uv run h-analyze docs` | Generate dbt docs locally into `analytics/dbt/target/` (never deployed) |
 | `uv run h-analyze check-leaks` | Repository data-leak guard (also runs in CI) |
 
 The warehouse is written to `warehouse/h_analyze_demo.duckdb` (gitignored).
@@ -63,9 +92,10 @@ Python 3.13 · uv 0.13 · dbt-core 1.12.8 · dbt-duckdb 1.12.0 · DuckDB 2.0.1 �
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Layers, build targets, repository layout, event model |
-| [docs/metrics.md](docs/metrics.md) | Implemented TAT definitions, measures, reason codes, reconciliation |
+| [docs/metrics.md](docs/metrics.md) | Governed metric catalogue: definitions, calculations, grains, dimensions, exclusions, limitations, targets |
+| [docs/dashboard-requirements.md](docs/dashboard-requirements.md) | Future dashboard: visual types per question, colour semantics, no calendar charts, recruiter demo |
 | [docs/data-policy.md](docs/data-policy.md) | Open vs credentialed data handling, disclosure control, AI data rule |
-| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-005 |
+| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-006 |
 | [docs/dataset-selection.md](docs/dataset-selection.md) | Phase 1 dataset evaluation (v1.1) |
 | [docs/master-blueprint.md](docs/master-blueprint.md) | Product blueprint (amended by the ADRs) |
 
@@ -80,9 +110,9 @@ Credentialed MIMIC data, when used in later phases, stays on the builder's machi
 ## Roadmap
 
 1. ~~Blueprint and dataset selection~~
-2. ~~**Repository and analytics foundation**~~ ← *you are here*
-3. dbt modelling: dimensions, ED/lab facts, admission linkage, care units, stage durations
-4. Governed metrics, semantic layer, marts, Python data-quality monitoring
+2. ~~Repository and analytics foundation~~
+3. ~~**Analytical model**: dimensions, ED/lab facts, admission linkage, care units, stage durations, targets~~ ← *you are here*
+4. Semantic metrics, analytical API contract, dashboard data products
 5. Dashboard (FastAPI + React)
 6. Evidence-grounded AI analytical assistant
 7. Public no-login recruiter demo

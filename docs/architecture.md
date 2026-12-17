@@ -1,23 +1,32 @@
 # Architecture
 
-Status: **Phase 2, analytics-engineering foundation.** Layers marked *future* are not built yet.
+Status: **Phase 3, analytical model.** Layers marked *future* are not built yet.
 
 ```text
 Healthcare Source Data          open MIMIC demos (ODbL) | synthetic fixtures | [credentialed: local only, later]
         ↓
 Source Acquisition              h-analyze download: official PhysioNet URLs, SHA-256 pinned in data/source_manifest.yml
         ↓
-DuckDB Raw Layer                raw_mimic_ed.*, raw_mimic_hosp.* (all VARCHAR, unchanged) + raw_meta.load_log
+DuckDB Raw Layer                raw_mimic_ed.*, raw_mimic_hosp.* (all VARCHAR, unchanged)
+                                + raw_meta.load_log, dbt_node_results, relation_metrics (run metadata)
         ↓
 dbt Staging                     stg_mimic_ed__*, stg_mimic_hosp__*: typed, renamed, quality flags, no business logic
         ↓
-Intermediate / Event Normalization
-                                int_workflow_events__unioned → int_workflow_event_milestones → int_workflows
-                                → int_turnaround_times__evaluated (config-driven by seeds)
+Intermediate                    linkage: int_ed_stays__enriched (admission), int_lab_specimens__ed_attributed,
+                                int_lab_specimens__care_unit, int_ed_pyxis__stay_window, int_ed_stays__first_lab_collection
+                                events: int_workflow_events__unioned → int_workflow_event_milestones
+                                registry: int_workflows, int_workflow_populations
+                                ONE interval engine: int_turnaround_times__evaluated (config-driven by seeds)
         ↓
-Analytical Facts & Marts        fct_turnaround_times (core) · ops_source_reconciliation, ops_tat_reconciliation (ops)
+Core: dimensions + facts        dim_time_of_day, dim_acuity, dim_lab_priority, dim_disposition, dim_arrival_mode,
+                                dim_care_unit, dim_lab_test, dim_tat_definition, dim_workflow_stage
+                                fct_turnaround_times, fct_ed_visits, fct_lab_specimens, fct_lab_results,
+                                fct_workflow_stage_durations
         ↓
-Governed Metrics                (Phase 4, future) semantic layer; Phase 2 documents the implemented metrics in metrics.md
+Ops marts                       ops_source_reconciliation, ops_tat_population_funnel, ops_tat_reconciliation,
+                                ops_data_quality_flags, mart_pipeline_status
+        ↓
+Governed Metrics                catalogue in metrics.md (Phase 3); semantic layer + API contract (Phase 4, future)
         ↓
 Dashboard / AI Analytics        (Phases 5–7, future) public no-login recruiter demo on open-demo data
 ```
@@ -39,8 +48,8 @@ h-analyze-by-probesyq/
 ├── README.md · NOTICE.md · pyproject.toml · uv.lock · .python-version
 ├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build
 ├── docs/
-│   ├── adr/                        ADR-001 … ADR-005
-│   ├── architecture.md · data-policy.md · metrics.md
+│   ├── adr/                        ADR-001 … ADR-006
+│   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md
 │   ├── master-blueprint.md         product blueprint (amended by the ADRs)
 │   └── dataset-selection.md        Phase 1 dataset evaluation (v1.1)
 ├── data/
@@ -53,10 +62,11 @@ h-analyze-by-probesyq/
 │   ├── models/staging/{mimic_ed,mimic_hosp}/
 │   ├── models/intermediate/
 │   ├── models/marts/{core,ops}/
-│   ├── seeds/                      TAT definitions, event map, reason codes, lab category rules
+│   ├── seeds/                      TAT definitions, populations, event map, pathways/stages, targets,
+│   │                               reason codes, lab category rules, domain values (acuity, priority, …)
 │   ├── tests/{staging,intermediate,marts}/   singular data tests
 │   └── macros/
-├── src/h_analyze/                  CLI, manifest, acquisition, raw loader, leak guard
+├── src/h_analyze/                  CLI, manifest, acquisition, raw loader, pipeline-status collector, leak guard
 ├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline
 └── warehouse/                      DuckDB files (gitignored)
 ```
@@ -69,47 +79,70 @@ h-analyze-by-probesyq/
 | Seeds (configuration) | `main_config` | seed tables | `seed_<subject>` |
 | Staging | `main_staging` | views | `stg_<source>__<entity>` |
 | Intermediate | `main_intermediate` | tables | `int_<entity>__<verb>` |
-| Marts: core | `main_core` | tables | `fct_<process>` (later `dim_<entity>`) |
-| Marts: ops | `main_ops` | tables | `ops_<subject>` |
+| Marts: core | `main_core` | tables | `dim_<entity>`, `fct_<process>` |
+| Marts: ops | `main_ops` | tables | `ops_<subject>`, `mart_pipeline_status` |
 
-## Source tables (Phase 2 scope only)
+## Source tables
 
 | Source table | Why it is needed |
 |---|---|
 | `mimic_ed.edstays` | ED stays: arrival and departure events, disposition, arrival mode, `hadm_id` link |
 | `mimic_ed.triage` | Acuity (no timestamp) |
+| `mimic_ed.pyxis` | Pyxis medication charting milestone (identifiers and `charttime` only; no medication name) |
 | `mimic_hosp.patients` | Era (`anchor_year_group`) for future full-data era comparisons |
-| `mimic_hosp.admissions` | Admission linkage (`HOSP_ADMITTED` proxy, Phase 3) |
-| `mimic_hosp.transfers` | Care units (care-unit attribution, Phase 3) |
+| `mimic_hosp.admissions` | Admission linkage (`HOSP_ADMITTED` proxy) |
+| `mimic_hosp.transfers` | Care units (care-unit attribution) |
 | `mimic_hosp.labevents` | Lab collection and result-availability events, priority |
 | `mimic_hosp.d_labitems` | Lab category and fluid (Blood Gas scope rule) |
 
-Deliberately not ingested: `vitalsign`, `pyxis`, `diagnosis`, `medrecon` (not needed for the first ED/lab TAT proof; `pyxis` arrives with the first-medication milestone in Phase 3), `poe` (no reliable link to lab results), and the ICU module. Staging also leaves out columns not needed for TAT: demographics other than era, result values, free-text comments and chief complaint (data minimisation).
+Deliberately not ingested: `vitalsign`, `diagnosis`, `medrecon` (not needed for ED/lab TAT), `poe` (no reliable link to lab results), and the ICU module. Staging also leaves out columns not needed for TAT (data minimisation):
+
+- demographics other than era;
+- result values, reference ranges and abnormal flags;
+- free-text comments and chief complaint;
+- medication names and codes.
 
 ## Event model
 
-`seed_event_type_map.csv` maps `(source_table, source_column)` to a canonical event. Each event row keeps:
+`seed_event_type_map.csv` maps `(workflow_type, source_table, source_column)` to a canonical event. One source column can feed several workflow types: `labevents.charttime` becomes `LAB_SPECIMEN_COLLECTED` for specimens and results, and `ED_LAB_SPECIMEN_COLLECTED` for the ED stay a specimen is attributed to. Each event row keeps:
 
 - `source_table`, `source_column`, `source_event_type` (e.g. `labevents.storetime`)
-- `source_row_id` (stay_id or labevent_id) and the timestamp
-- the canonical event and its workflow (`ED_VISIT` or `LAB_SPECIMEN`)
-- care context: `care_setting`, `ed_stay_id`, `lab_priority`, `lab_category`
+- `source_row_id` (stay_id, hadm_id, labevent_id or the Pyxis row key) and the timestamp
+- the canonical event and its workflow (`ED_VISIT`, `LAB_SPECIMEN` or `LAB_RESULT`)
+
+`event_key` includes the workflow type and id. Segment attributes (acuity, priority, care unit…) live on the workflow registry, not on events.
 
 Milestones collapse repeats to first and last times and keep the evidence (`n_source_events`, `n_distinct_event_ts`). A repeat with the same timestamp is expected; for example, a specimen's `charttime` appears on every result row. Different timestamps for an event mapped as one-per-workflow is a conflict, caught by a test.
 
 Sources are not forced into identical semantics: ED and lab events share a shape, not a meaning. The meaning lives in `source_semantics` in the seed and in ADR-003.
 
-## TAT evaluation (configuration-driven)
+## TAT evaluation (one configuration-driven engine)
 
 `seed_tat_definitions.csv` declares, for each TAT definition:
 
-- the workflow type and the start and end events;
-- whether each end uses the first or last occurrence;
-- unit, population, eligibility rule, support status and known limitation;
-- the review threshold;
+- the workflow type and the population code;
+- the start and end events, and whether each uses the first or last occurrence;
+- unit, eligibility rule, support status and known limitation;
+- `requires_complete_event_set` (the partial-results rule), `flag_zero_duration` and the review threshold;
 - `is_active`.
 
-`int_turnaround_times__evaluated` creates **one row per workflow × active definition**, so no workflow is dropped. Each row gets its duration, the controlled exclusion reasons that apply (`seed_dq_reason_codes.csv`, primary reason chosen by precedence) and review flags. Adding a definition over existing events is a seed change, not new SQL.
+`int_workflow_populations` implements the population rules (`seed_tat_populations.csv`). `int_turnaround_times__evaluated` creates **one row per in-population workflow × active definition**. Each row gets its duration, the controlled exclusion reasons that apply (`seed_dq_reason_codes.csv`, primary reason chosen by precedence) and review flags. Out-of-population workflows are counted in the ops marts.
+
+Every fact reads durations from this engine, never from its own SQL (ADR-006):
+
+- `fct_turnaround_times` holds its rows one-to-one;
+- the entity facts pivot them with the `tat_pivot` macro;
+- the stage fact joins them by stage.
+
+## Pipeline run (`h-analyze build`)
+
+```text
+download + verify ─► raw load ─► dbt deps ─► dbt build (everything except mart_pipeline_status)
+   ─► h_analyze.pipeline_status.collect (run_results.json + manifest.json + row counts → raw_meta)
+   ─► dbt build --select mart_pipeline_status ─► reconcile report
+```
+
+`h-analyze docs` runs `dbt docs generate --static` into `analytics/dbt/target/` (gitignored). The docs are local only: never deployed.
 
 ## Toolchain
 
@@ -119,8 +152,8 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 
 | Phase | Adds |
 |---|---|
-| 3 | Admission linkage event, first-lab and first-med milestones, care-unit attribution, dimensions (`dim_time_of_day`, `dim_acuity`, `dim_care_unit`, `dim_lab_test`, `dim_era`…), `fct_ed_visits`, `fct_lab_specimens`, stage durations |
-| 4 | Semantic layer decision (MetricFlow or YAML registry), governed metrics M01–M14 as amended, marts, Python DQ checks, pipeline-status mart, demo targets |
+| 3 *(done)* | Admission linkage, first-lab and Pyxis milestones, care-unit attribution, dimensions, entity and stage facts, targets, DQ flags, population funnel, pipeline-status mart. `dim_era` deferred (ADR-002 revision) |
+| 4 | Semantic metrics (MetricFlow or YAML registry) over the metrics.md catalogue, analytical API contract, dashboard data products, Python DQ monitoring |
 | 5 | FastAPI metric/pipeline endpoints, React dashboard (segment comparisons, not calendar trends) |
 | 6 | AI analytical assistant (aggregate-only tools, open-demo tier only; ADR-004) |
 | 7 | Public no-login recruiter demo (blueprint §15.1) |

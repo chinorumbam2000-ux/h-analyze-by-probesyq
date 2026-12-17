@@ -61,7 +61,8 @@ Citations for every dataset are in [`data/source_manifest.yml`](../data/source_m
   - `.env*` and credential files;
   - files over 1 MB;
   - fixture IDs in real MIMIC ranges.
-- No credentialed target or loader exists in Phase 2.
+- No credentialed target or loader exists (Phases 2–3). Phase 3 used only the open demos and synthetic fixtures.
+- Pipeline-status metadata (`raw_meta.dbt_node_results`, `raw_meta.relation_metrics`) holds node statuses and row counts only, never data rows.
 
 These checks reduce risk. They **do not guarantee** that no sensitive data can be committed: a renamed or reformatted file could pass them. The builder remains responsible under the DUA.
 
