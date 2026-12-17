@@ -30,6 +30,18 @@ Decision record: [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md).
    - labelled "computed privately under the PhysioNet DUA; reproducible by credentialed users at tag vX".
 6. **Code:** published openly. That is a project decision, and DUA clause 9 also requires it for openly disseminated results.
 
+**Public analytical outputs (Phase 4).** The governed query engine applies the same rule mechanically for `audience: public`, and `h-analyze export-dashboard` always uses it ([analytical-api-contract.md §7](analytical-api-contract.md)):
+
+- patient-derived cells with 1–10 records, and rates whose numerator is 1–10, are withheld and shown as `<11`; zero is shown;
+- medians and means need n ≥ 10 and P90 needs n ≥ 30, otherwise the value is withheld ("n too small");
+- in a public ranking, withheld rows sort after displayed rows, so their position does not reveal their value;
+- pipeline metadata (row counts of whole relations, test counts) is not suppressed;
+- every result carries its tier label; the `credentialed_full` tier is never served publicly or exported;
+- the snapshot contains no row identifiers: the export scans its output and refuses to write if any appear;
+- complementary suppression is **not** applied (a withheld cell could in principle be recovered from a total minus the shown cells). Public exports are built from the open demo tier only, whose rows are themselves openly published; a credentialed publication would need complementary suppression first.
+
+Internal developer queries are not suppressed: they show the value with its n and an "unstable" flag below the display minimum.
+
 **About the n < 11 threshold.** It is an **H-Analyze project policy**: a conservative way to meet DUA clause 2 ("avoid disclosure of the identity of any individual"). The DUA has no small-cell clause, and no authoritative source read in Phases 1–2 sets a number. The threshold may be tightened, but not relaxed without a new ADR.
 
 ## AI / LLM rule
@@ -53,7 +65,7 @@ Citations for every dataset are in [`data/source_manifest.yml`](../data/source_m
 
 - **`.gitignore`** excludes data folders, data file types (`*.csv` except seeds and synthetic fixtures, `*.gz`, `*.parquet`…), DuckDB files, notebooks, env and secret files.
 - **`h-analyze check-leaks`** runs in CI and in pytest. It blocks:
-  - files under `data/raw`, `data/external`, `data/credentialed` or `warehouse`;
+  - files under `data/raw`, `data/external`, `data/credentialed`, `warehouse` or `generated` (public snapshots are generated artefacts, not committed);
   - database, archive and binary data types;
   - delimited files outside seeds and fixtures;
   - files named like MIMIC tables;
@@ -61,7 +73,7 @@ Citations for every dataset are in [`data/source_manifest.yml`](../data/source_m
   - `.env*` and credential files;
   - files over 1 MB;
   - fixture IDs in real MIMIC ranges.
-- No credentialed target or loader exists (Phases 2–3). Phase 3 used only the open demos and synthetic fixtures.
+- No credentialed target or loader exists (Phases 2–4). Phases 3–4 used only the open demos and synthetic fixtures.
 - Pipeline-status metadata (`raw_meta.dbt_node_results`, `raw_meta.relation_metrics`) holds node statuses and row counts only, never data rows.
 
 These checks reduce risk. They **do not guarantee** that no sensitive data can be committed: a renamed or reformatted file could pass them. The builder remains responsible under the DUA.

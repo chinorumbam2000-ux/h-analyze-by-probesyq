@@ -5,13 +5,13 @@
 | | |
 |---|---|
 | Document | Master Blueprint, v0.2 |
-| Status | Phase 3 (analytical model) complete. Dataset selected in Phase 1 ([dataset-selection.md](dataset-selection.md)). Amended by ADR-001 to ADR-006. |
+| Status | Phase 4 (governed analytics layer) complete. Dataset selected in Phase 1 ([dataset-selection.md](dataset-selection.md)). Amended by ADR-001 to ADR-007. |
 | Date | 2026-12-17 |
 | Flagship use case | Healthcare Turnaround-Time (TAT) Analytics |
 
 > **How to use this document:** each numbered section is the source for one area of the build. Decisions that are still open are marked **OPEN**. Assumptions are marked **ASSUMPTION** and must be checked against the chosen dataset. When something changes, record the decision in an ADR (`docs/adr/`) and update this file.
 
-> **Amendments in force (Phase 3).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
+> **Amendments in force (Phase 4).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
 >
 > | Blueprint section | Amended by | Change |
 > |---|---|---|
@@ -21,6 +21,7 @@
 > | §11.5 privacy, §19 data leakage | [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md) | Data handling, disclosure control and the AI data rule |
 > | §5 repository structure, §13 tooling | [ADR-005](adr/ADR-005-analytics-toolchain.md), [architecture.md](architecture.md) | dbt Core 1.12 + dbt-duckdb; `analytics/dbt/` and `src/h_analyze/` layout |
 > | §6 dimensional model, §7 metric layer, §9 visual design | [ADR-006](adr/ADR-006-analytical-model.md), [metrics.md](metrics.md), [dashboard-requirements.md](dashboard-requirements.md) | One interval engine; populations; partial-results rule; dimensions and facts as built; stages decompose by means only; demo targets; `dim_era` deferred |
+> | §7 metric layer, §8 API, §9 visual design | [ADR-007](adr/ADR-007-semantic-metrics-layer.md), [analytical-api-contract.md](analytical-api-contract.md), [dashboard-requirements.md](dashboard-requirements.md) | Governed registry + controlled DuckDB query engine instead of a hosted semantic layer; JSON contract; dashboard data products; public static snapshot with small-cell control |
 > | §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
 
 ---

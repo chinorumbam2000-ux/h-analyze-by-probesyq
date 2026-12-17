@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Phase 3, analytical model.** Layers marked *future* are not built yet.
+Status: **Phase 4, governed analytics layer.** Layers marked *future* are not built yet.
 
 ```text
 Healthcare Source Data          open MIMIC demos (ODbL) | synthetic fixtures | [credentialed: local only, later]
@@ -26,7 +26,11 @@ Core: dimensions + facts        dim_time_of_day, dim_acuity, dim_lab_priority, d
 Ops marts                       ops_source_reconciliation, ops_tat_population_funnel, ops_tat_reconciliation,
                                 ops_data_quality_flags, mart_pipeline_status
         ↓
-Governed Metrics                catalogue in metrics.md (Phase 3); semantic layer + API contract (Phase 4, future)
+Governed analytics layer        analytics/metrics/*.yml: metric, dimension, policy and product registry (ADR-007)
+                                h_analyze.analytics: validate request → reject calendar → parameterized DuckDB SQL
+                                (read-only) → targets + disclosure + tier → JSON result; data products; evidence
+        ↓
+Public snapshot                 h-analyze export-dashboard → generated/dashboard/*.json (aggregates only; gitignored)
         ↓
 Dashboard / AI Analytics        (Phases 5–7, future) public no-login recruiter demo on open-demo data
 ```
@@ -48,8 +52,9 @@ h-analyze-by-probesyq/
 ├── README.md · NOTICE.md · pyproject.toml · uv.lock · .python-version
 ├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build
 ├── docs/
-│   ├── adr/                        ADR-001 … ADR-006
+│   ├── adr/                        ADR-001 … ADR-007
 │   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md
+│   ├── analytical-api-contract.md  request / result / error contract of the governed query layer
 │   ├── master-blueprint.md         product blueprint (amended by the ADRs)
 │   └── dataset-selection.md        Phase 1 dataset evaluation (v1.1)
 ├── data/
@@ -57,6 +62,7 @@ h-analyze-by-probesyq/
 │   ├── raw/                        downloads (gitignored)
 │   ├── external/                   future reference data (gitignored)
 │   └── fixtures/synthetic/         committed synthetic CSVs (source column layout, no real rows)
+├── analytics/metrics/              governed registry: metrics.yml, dimensions.yml, policy.yml, products.yml
 ├── analytics/dbt/
 │   ├── dbt_project.yml · profiles.yml · packages.yml · package-lock.yml
 │   ├── models/staging/{mimic_ed,mimic_hosp}/
@@ -67,7 +73,10 @@ h-analyze-by-probesyq/
 │   ├── tests/{staging,intermediate,marts}/   singular data tests
 │   └── macros/
 ├── src/h_analyze/                  CLI, manifest, acquisition, raw loader, pipeline-status collector, leak guard
-├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline
+│   └── analytics/                  registry loader + validator, request contract, query engine, targets,
+│                                   products, evidence, export, doc generation
+├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline, analytics layer
+├── generated/                      public dashboard snapshots (gitignored, leak-guarded, never committed)
 └── warehouse/                      DuckDB files (gitignored)
 ```
 
@@ -153,7 +162,7 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 | Phase | Adds |
 |---|---|
 | 3 *(done)* | Admission linkage, first-lab and Pyxis milestones, care-unit attribution, dimensions, entity and stage facts, targets, DQ flags, population funnel, pipeline-status mart. `dim_era` deferred (ADR-002 revision) |
-| 4 | Semantic metrics (MetricFlow or YAML registry) over the metrics.md catalogue, analytical API contract, dashboard data products, Python DQ monitoring |
+| 4 *(done)* | Governed metric registry and controlled query engine (ADR-007), analytical API contract, five dashboard data products, public static snapshot export, bounded download retries |
 | 5 | FastAPI metric/pipeline endpoints, React dashboard (segment comparisons, not calendar trends) |
 | 6 | AI analytical assistant (aggregate-only tools, open-demo tier only; ADR-004) |
 | 7 | Public no-login recruiter demo (blueprint §15.1) |
