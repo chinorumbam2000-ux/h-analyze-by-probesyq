@@ -1,0 +1,10 @@
+reason_code,reason_kind,precedence,applies_to,description,demo_evidence
+point_of_care_like,scope_exclusion,10,LAB_SPECIMEN,"Specimen category behaves like point-of-care testing (Blood Gas): no priority recorded and near-instant result availability. Excluded from lab TAT and reported separately.","1,269 of 11,122 demo specimens (9,329 result rows); median collection to result 2 min (Phase 1)"
+missing_start_timestamp,data_exclusion,20,ANY,Start event timestamp is absent,"0 in the demo: start columns are required (error-severity not_null tests). Kept so the eligibility rule covers every row."
+missing_end_timestamp,data_exclusion,30,ANY,"End event is absent (for lab first result: no result row of the specimen has a storetime)","651 of 11,122 demo specimens"
+negative_duration,data_exclusion,40,ANY,End event is earlier than start event,"0 in the two active definitions on the demo; 1 of 172 admitted stays for ED_ADMISSION_TO_DEPARTURE (Phase 1)"
+ambiguous_stay_match,attribution,,LAB_SPECIMEN,"Specimen collection time falls inside more than one ED stay window of the same patient, so it is not attributed to any stay. Does not affect TAT eligibility.","0 in the demo (no overlapping ED stays); possible by construction in a time-window join"
+zero_duration,quality_flag,,ANY,"Eligible duration of exactly 0 minutes. Kept in metrics, flagged for review.","237 demo result rows with storetime = charttime (Phase 1)"
+exceeds_review_threshold,quality_flag,,ANY,"Eligible duration above the definition's review_threshold_minutes. Kept in metrics: removing long values would bias P90 downward.","ED LOS over 72 h: 2 demo stays; lab over 7 days: 11 demo result rows (Phase 1)"
+partial_results_missing_storetime,quality_flag,,LAB_SPECIMEN,"Some, but not all, result rows of the specimen lack storetime",199 demo specimens
+duplicate_specimen_item,quality_flag,,LAB_SPECIMEN,More than one result row for the same specimen and lab item,0 in the demo

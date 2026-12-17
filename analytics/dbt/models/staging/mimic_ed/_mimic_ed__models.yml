@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: stg_mimic_ed__edstays
+    description: >
+      ED stays, typed and renamed. All `_ts` columns are local clock times on a
+      per-patient shifted calendar (ADR-002): valid for intervals and hour of day only.
+    meta:
+      grain: one row per stay_id
+    columns:
+      - name: stay_id
+        description: ED stay identifier (source key, preserved).
+        data_tests: [unique, not_null]
+      - name: subject_id
+        data_tests: [not_null]
+      - name: hadm_id
+        description: Hospital admission id when the stay led to an admission (nullable).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_mimic_hosp__admissions')
+                field: hadm_id
+      - name: intime_ts
+        description: "Source edstays.intime: start of the ED stay (canonical ED_ARRIVED)."
+        data_tests: [not_null]
+      - name: outtime_ts
+        description: "Source edstays.outtime: end of the ED stay (canonical ED_DEPARTED)."
+        data_tests: [not_null]
+      - name: arrival_transport
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['WALK IN', 'AMBULANCE', 'UNKNOWN', 'OTHER', 'HELICOPTER']
+      - name: disposition
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['HOME', 'ADMITTED', 'TRANSFER', 'LEFT WITHOUT BEING SEEN', 'OTHER',
+                         'LEFT AGAINST MEDICAL ADVICE', 'ELOPED', 'EXPIRED']
+      - name: is_outtime_before_intime
+        description: Quality flag. Row kept; the TAT fact marks it negative_duration.
+
+  - name: stg_mimic_ed__triage
+    description: Triage acuity per ED stay. MIMIC-IV-ED triage has no timestamp.
+    meta:
+      grain: one row per stay_id
+    columns:
+      - name: stay_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mimic_ed__edstays')
+                field: stay_id
+      - name: acuity
+        description: Emergency Severity Index style acuity 1 (highest) to 5. NULL = not recorded.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false

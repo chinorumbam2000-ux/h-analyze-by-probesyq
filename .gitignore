@@ -1,0 +1,102 @@
+# ============================================================================
+# H-Analyze by ProbeSyQ - .gitignore
+# Healthcare data rule: NO source data file is committed, open or credentialed.
+# Source data is re-acquired from the publisher (h-analyze download) and verified
+# against data/source_manifest.yml. CI's leak guard is an additional safeguard.
+# ============================================================================
+
+# --- Healthcare source data (downloaded, external, credentialed) --------------
+data/raw/*
+!data/raw/README.md
+data/external/*
+!data/external/README.md
+data/credentialed/
+**/credentialed/
+**/physionet.org/
+**/mimic-iv-ed/
+**/mimiciv/
+
+# Data file types anywhere (seeds and synthetic fixtures are re-included below)
+*.csv
+*.csv.gz
+*.tsv
+*.gz
+*.zip
+*.7z
+*.parquet
+*.feather
+*.arrow
+*.pkl
+*.pickle
+*.xlsx
+*.xls
+*.sas7bdat
+*.dta
+!analytics/dbt/seeds/*.csv
+!data/fixtures/synthetic/**/*.csv
+
+# --- Analytical databases ------------------------------------------------------
+warehouse/*
+!warehouse/README.md
+*.duckdb
+*.duckdb.wal
+*.wal
+*.db
+*.sqlite
+*.sqlite3
+
+# --- dbt artifacts ----------------------------------------------------------------
+analytics/dbt/target/
+analytics/dbt/dbt_packages/
+analytics/dbt/logs/
+analytics/dbt/.user.yml
+logs/
+*.log
+
+# --- Python -----------------------------------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Node (future phases) ----------------------------------------------------------
+node_modules/
+
+# --- Environment files and secrets -----------------------------------------------
+.env
+.env.*
+!.env.example
+.netrc
+_netrc
+*.pem
+*.key
+secrets.*
+credentials.json
+
+# --- Notebooks: outputs may contain row-level data -------------------------------
+.ipynb_checkpoints/
+*.ipynb
+
+# --- Temporary files, OS and IDE ---------------------------------------------------
+tmp/
+temp/
+*.tmp
+*.part
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.code-workspace

@@ -1,0 +1,66 @@
+version: 2
+
+seeds:
+  - name: seed_tat_definitions
+    description: >
+      Configuration-driven TAT definitions (one row per definition). Only intervals the
+      sources support are listed (ADR-003). is_active marks the definitions built into
+      fct_turnaround_times in this phase; inactive rows are documented, not computed.
+    config:
+      column_types:
+        review_threshold_minutes: integer
+        is_active: boolean
+    columns:
+      - name: tat_definition_code
+        data_tests: [unique, not_null]
+      - name: start_selection
+        data_tests: [{accepted_values: {arguments: {values: ['first', 'last']}}}]
+      - name: end_selection
+        data_tests: [{accepted_values: {arguments: {values: ['first', 'last']}}}]
+      - name: support_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['directly_derivable', 'linkage_required', 'linkage_proxy']
+      - name: start_event
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_event_type_map'), field: canonical_event}}
+      - name: end_event
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_event_type_map'), field: canonical_event}}
+
+  - name: seed_event_type_map
+    description: >
+      Maps a source timestamp column to a canonical workflow event. The source event type
+      and source semantics are preserved alongside the canonical name.
+    config:
+      column_types:
+        is_active: boolean
+    columns:
+      - name: source_event_type
+        data_tests: [unique, not_null]
+      - name: expected_distinct_per_workflow
+        data_tests: [{accepted_values: {arguments: {values: ['one', 'many']}}}]
+
+  - name: seed_dq_reason_codes
+    description: Controlled vocabulary of exclusion reasons, attribution outcomes and quality flags.
+    config:
+      column_types:
+        precedence: integer
+    columns:
+      - name: reason_code
+        data_tests: [unique, not_null]
+      - name: reason_kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['scope_exclusion', 'data_exclusion', 'attribution', 'quality_flag']
+
+  - name: seed_lab_category_rules
+    description: Lab categories excluded from central-lab TAT, with the reason code applied.
+    columns:
+      - name: lab_category
+        data_tests: [unique, not_null]
+      - name: reason_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}

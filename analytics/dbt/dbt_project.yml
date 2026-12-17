@@ -1,0 +1,43 @@
+# H-Analyze by ProbeSyQ - dbt project (dbt Core 1.12 + dbt-duckdb, see ADR-005)
+name: h_analyze
+version: "0.2.0"
+config-version: 2
+profile: h_analyze
+require-dbt-version: [">=1.12.0", "<2.0.0"]
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  h_analyze:
+    +persist_docs:
+      relation: false
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      core:
+        +materialized: table
+        +schema: core
+      ops:
+        +materialized: table
+        +schema: ops
+
+seeds:
+  h_analyze:
+    +schema: config
+    +quote_columns: false
+
+data_tests:
+  h_analyze:
+    +store_failures: false

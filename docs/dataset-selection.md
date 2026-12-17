@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Document | Dataset Selection, v1.0 |
-| Phase | 1 (Blueprint + dataset selection). No application code written. |
+| Document | Dataset Selection, v1.1 |
+| Phase | 1 (Blueprint + dataset selection). Corrected in Phase 2; see the revision note below. |
 | Date | 2026-12-17 (all sources retrieved on this date) |
 | Governing criteria | Master Blueprint §14.1 checklist (used as **pass/fail gates**), plus the weighted matrix below (used to **rank**) |
 | Decision | **Option B**: the open MIMIC demos for the public build and demo, plus full credentialed MIMIC-IV-ED + MIMIC-IV for the large-scale analysis. See §7. |
@@ -14,7 +14,14 @@
 > - **[INFERRED]**: reasoned from DOC and DATA, with the reasoning stated
 > - **[UNVERIFIED]**: plausible but not confirmed. Not relied on for any decision.
 
-> **Repository note.** The repository has not been initialized, so this file sits in the project root, as the task allows. When Phase 2 creates the repo, move it to `docs/dataset-selection.md` and split the per-dataset records into `docs/datasets/<name>.md` (Blueprint §14.1).
+> **Repository note.** Moved into the repository as `docs/dataset-selection.md` in Phase 2. The original v1.0 text is preserved in git history (first commit). The decisions in §14 are recorded as ADRs in [`docs/adr/`](adr/). Splitting the per-dataset records into `docs/datasets/<name>.md` is deferred.
+
+> **Revision note: v1.1, 2026-12-17 (Phase 2).** Corrections made after checking the sources again:
+> 1. **DUA clause 9 (code).** Clause 9 does exist and reads: "If I openly disseminate my results, I will also contribute the code used to produce those results to a repository that is open to the research community." It binds a credentialed user who openly disseminates results from *restricted* data. It does not apply to the open demos. v1.0 overstated it as the reason all H-Analyze code is public. Public code is a **project decision** (ADR-004); clause 9 is an *additional* obligation once full-data results are published.
+> 2. **LLM guidance.** PhysioNet published newer guidance on 2025-09-24 ("Use of MIMIC Data with Large Language Models and Online Services"). It requires zero data retention by third-party LLM services, strongly recommends locally deployed LLMs, and names no approved services. It replaces the 2023 post that v1.0 cited.
+> 3. **Lab TAT by priority (§4.1, Appendix).** The v1.0 figures STAT 59 / 118 and ROUTINE 73 / 151 min came from specimens collected during a hospital transfer interval (9,486 specimens), not from all non-blood-gas specimens as labelled. Rebuilt by the Phase 2 pipeline, over all 9,202 eligible specimens: STAT 59 / 119, ROUTINE 79 / 293. The pipeline reproduces the v1.0 numbers exactly for the transfer-interval subset. Routine specimens collected outside any transfer interval (n = 887) have a median of 226 min.
+> 4. **ODbL attribution wording.** Checked against the full ODbL 1.0 text (§4.3); see §9.
+> 5. **Small-cell threshold.** The n < 11 rule is an H-Analyze project policy. Neither the DUA nor any other source read requires it.
 
 ---
 
@@ -91,8 +98,8 @@ Each criterion is scored 1–5. Points = weight × score / 5.
 | Access | Credentialed PhysioNet user, plus CITI "Data or Specimens Only Research" training, plus signing the **PhysioNet Credentialed Health Data Use Agreement 1.5.0** for the project [DOC] |
 | License | PhysioNet Credentialed Health Data License 1.5.0 [DOC] |
 | Redistribution | **Prohibited.** DUA clause 3: "I will not share access to PhysioNet restricted data with anyone else." [DOC] |
-| Publishing results | Allowed. Clause 2: take care to avoid disclosing identity in any publication. Clause 9: "If I openly disseminate my results, I will also contribute the code used to produce those results" to an open repository. **No explicit clause on aggregates or small cells.** [DOC] |
-| LLM use | PhysioNet's 2023 guidance prohibits sending credentialed data to third-party online services or APIs, except through named configurations (e.g. Azure OpenAI with human review opted out, Amazon Bedrock, Vertex AI, Anthropic Claude). The post is from 2023. Re-check it before any use. [DOC] |
+| Publishing results | Allowed. Clause 2: take care to avoid disclosing identity in any publication. Clause 9: "If I openly disseminate my results, I will also contribute the code used to produce those results to a repository that is open to the research community." It applies to results from restricted data that the credentialed user openly disseminates. **No explicit clause on aggregates or small cells.** [DOC] |
+| LLM use | **Current guidance (2025-09-24):** "MIMIC data must not be stored or retained by third-party LLM services". Locally deployed LLMs are "strongly recommended". Cloud services must be verified for zero retention, no training use and no human review, and "If a service's data handling practices are unclear or cannot be fully verified, do not use the service." No services are endorsed. It replaces the 2023 post. [DOC] |
 | Public-demo suitability | **None for raw or row-level data.** Aggregate findings can be published, together with the code. |
 
 ### C. MIMIC-IV Clinical Database Demo — v2.2
@@ -204,7 +211,7 @@ Legend: **D** = directly derivable within one source table/module · **L** = req
 | Result → verification | **✗** | Not recorded. `storetime` is "made available", not an audit of verification. | [DOC] |
 | Verification → interface transmission → EHR availability | **✗** | Not recorded | [DOC] |
 | **Collection → result available** (per test) | **D** | `charttime → storetime` | [DATA] 106,735 rows. Median 65 min, P90 177. 0 negative. 237 zero-minute. 0.9 % NULL `storetime`. |
-| **Collection → first result** (per specimen) | **D** | min(`storetime`) per `specimen_id` | [DATA] each specimen has exactly one `charttime` (0 exceptions). Excluding blood gas: STAT median 59 / P90 118, ROUTINE 73 / 151. |
+| **Collection → first result** (per specimen) | **D** | min(`storetime`) per `specimen_id` | [DATA] each specimen has exactly one `charttime` (0 exceptions). All 9,202 eligible specimens: STAT median 59 / P90 119, ROUTINE 79 / 293. *(v1.0 printed 59 / 118 and 73 / 151, which apply only to specimens collected during a transfer interval; see the revision note.)* 651 specimens have no `storetime` on any result. |
 | **Collection → last result** (specimen complete) | **D** | max(`storetime`) per specimen | [DATA] median 67, P90 276 |
 | Lab TAT by collecting care unit | **L** | specimen `charttime` within `transfers.[intime, outtime)`, excluding `discharge` rows | [DATA] 9,486/11,122 specimens (85.3 %) attributed to exactly 1 unit, 0 ambiguous. ED median 45 min vs Medicine 84 min. |
 
@@ -304,7 +311,7 @@ The A+C demos score highest on raw points (94) but fail the blueprint's volume g
 
 ### 7.1 Why it won
 1. It is the **only eligible option that links ED flow to laboratory results** with real timestamps. No synthetic events are needed.
-2. **Same dbt project, two sources.** The demo's schema matches the full schema, so recruiters can rebuild everything without credentials, and credentialed reviewers can reproduce the large-scale numbers with the same code. DUA clause 9 requires that code to be published anyway.
+2. **Same dbt project, two sources.** The demo's schema matches the full schema, so recruiters can rebuild everything without credentials, and credentialed reviewers can reproduce the large-scale numbers with the same code. Publishing that code is a project decision. DUA clause 9 also requires it once full-data results are openly disseminated.
 3. **Highest analytics-engineering value:** 10+ related tables, nullable keys, time-window joins, event normalization, per-patient time semantics and real data-quality defects to test (all measured, §8).
 4. **Honest scope:** its limits (no triage, provider or verification times; no calendar trends) are documented. Working around them visibly is itself portfolio evidence.
 
@@ -343,12 +350,12 @@ If credentialing is delayed or denied, ship the MVP on **Option A (demos only)**
 | **Source files in GitHub?** | **No MIMIC source files are committed**, not even the ODbL demos. Ingestion downloads the demos from PhysioNet's open URLs and checks SHA-256 against `SHA256SUMS.txt`. (ODbL would allow redistribution, but fetching keeps provenance clean and avoids share-alike obligations on the repo.) |
 | **Test fixtures** | dbt unit tests use **small, hand-written synthetic fixtures** labelled as synthetic. They are never copied from MIMIC rows. |
 | **Must stay excluded** | Everything from credentialed MIMIC-IV / MIMIC-IV-ED: raw files, staging extracts, DuckDB files, Parquet, row-level query results, case timelines, notebooks with outputs, screenshots showing row-level data, logs containing rows. `.gitignore` covers `data/` and `*.duckdb`, and a pre-commit check blocks data files above a size threshold. |
-| **Derived aggregates** | *Demo:* may be published, including the derived demo database behind the live demo. Under ODbL it is offered under ODbL with attribution. *Full:* only **aggregate tables** may be published (static report, figures, README numbers), with **cells of n < 11 suppressed**. That threshold is a conservative self-imposed rule; the DUA has no small-cell clause. No row-level data, no case drill-through, no rare-category combinations. |
-| **Attribution (required)** | Cite MIMIC-IV-ED Demo v2.2 (doi:10.13026/jzz5-vs76), MIMIC-IV Clinical Database Demo v2.2 (doi:10.13026/dp1f-ex47) and, when full results are shown, MIMIC-IV-ED v2.2 (doi:10.13026/5ntk-km72) and MIMIC-IV v3.1 (doi:10.13026/kpb9-mt58), plus the PhysioNet standard citation. Place an ODbL notice in the README, the dashboard footer and the data-download page. Exact ODbL attribution wording to be checked against the full license text in Phase 2. |
+| **Derived aggregates** | *Demo:* may be published, including the derived demo database behind the live demo. Under ODbL it is offered under ODbL with attribution. *Full:* only **aggregate tables** may be published (static report, figures, README numbers), with **cells of n < 11 suppressed**. That threshold is an **H-Analyze project policy**. The DUA has no small-cell clause, and no authoritative source read requires this number. No row-level data, no case drill-through, no rare-category combinations. |
+| **Attribution (required)** | Cite MIMIC-IV-ED Demo v2.2 (doi:10.13026/jzz5-vs76), MIMIC-IV Clinical Database Demo v2.2 (doi:10.13026/dp1f-ex47) and, when full results are shown, MIMIC-IV-ED v2.2 (doi:10.13026/5ntk-km72) and MIMIC-IV v3.1 (doi:10.13026/kpb9-mt58), plus the PhysioNet standard citation. ODbL 1.0 §4.3 requires a notice on publicly used produced works (charts, dashboards). The license's example wording is "Contains information from DATABASE NAME, which is made available here under the Open Database License (ODbL)", with the database name linked to its URI. Place it in the README, the dashboard footer and the data-download page. |
 | **Never commit** | Credentialed data in any form. PhysioNet credentials or tokens. LLM API keys. Any attempt to re-identify, or any linkage to outside individual-level data (DUA clause 1). |
 | **Credentialed data locally?** | **Yes**, only by the credentialed user personally (DUA clause 3: no sharing). Stored on an encrypted local disk, outside the OneDrive-synced project folder (`data/` is gitignored and must not sit in a cloud-synced path). Never uploaded to CI, the cloud host or a shared drive. |
-| **AI assistant + credentialed data** | **Disabled for full data in the MVP.** No credentialed data, including aggregates, goes to any LLM API, unless current PhysioNet guidance is re-checked and an approved configuration is documented in an ADR. The public AI assistant runs on **demo data only**. |
-| **Code publication** | All code used to produce published results goes in the public repo (DUA clause 9) |
+| **AI assistant + credentialed data** | **Disabled for full data in the MVP.** No credentialed data, including aggregates, goes to any LLM API unless a configuration that meets PhysioNet's 2025 guidance is documented in an ADR. That guidance requires zero data retention and recommends local LLMs. The public AI assistant runs on **demo data only**. |
+| **Code publication** | All H-Analyze code is public as a **project decision** (reproducibility and review). In addition, DUA clause 9 requires the code behind any openly disseminated full-data results to be in an open repository. |
 | **Live demo reproducibility** | The live demo is built **only from the open demos** by `make` (download → checksum → dbt build). Any visitor can rebuild it without credentials. Full-data results are labelled "computed privately under the PhysioNet DUA; reproducible by credentialed users with tag `vX`". |
 
 ---
@@ -517,8 +524,8 @@ Percentiles in marts are fixed-grain and labelled non-additive. Filtered percent
 3. **Target sources:** choose cited reference targets (or keep them explicitly labelled demo targets) for ED LOS, admission dwell and STAT/ROUTINE lab TAT.
 4. **Local secure storage location** for credentialed data outside OneDrive (e.g. `D:\h-analyze-data\`) with disk encryption.
 5. **On access to the full data:** check the schema of MIMIC-IV v3.1 against the v2.2 demo, and the ED/hosp overlap (2011–2019).
-6. **Read the full ODbL 1.0 text** to confirm the attribution wording for displayed "produced works".
-7. **Re-check PhysioNet's current LLM guidance** before deciding whether the AI assistant may ever touch full-data aggregates.
+6. ~~Read the full ODbL 1.0 text~~ **Done in Phase 2** (§9, attribution row).
+7. ~~Re-check PhysioNet's current LLM guidance~~ **Done in Phase 2**: the 2025-09-24 guidance applies (§3 B, LLM row). Re-check again before Phase 6.
 8. Optional: confirm the time-of-day preservation inference with the MIMIC documentation or maintainers.
 
 ---
@@ -532,8 +539,9 @@ Percentiles in marts are fixed-grain and labelled non-additive. Filtered percent
 - MIMIC-IV (latest, v3.1): https://physionet.org/content/mimiciv/
 - MIMIC-IV v2.2 (de-identification methods): https://physionet.org/content/mimiciv/2.2/
 - PhysioNet Credentialed Health Data Use Agreement 1.5.0: https://physionet.org/content/mimic-iv-ed/view-dua/2.2/
-- PhysioNet responsible use of credentialed data with online services/LLMs (2023): https://physionet.org/news/post/gpt-responsible-use
-- ODbL summary: https://opendatacommons.org/licenses/odbl/summary/ (full text: https://opendatacommons.org/licenses/odbl/1-0/, not yet read)
+- PhysioNet responsible use of credentialed data with online services/LLMs (2023, superseded): https://physionet.org/news/post/gpt-responsible-use
+- PhysioNet "Use of MIMIC Data with Large Language Models and Online Services" (2025-09-24, current): https://physionet.org/news/post/llm-responsible-use/
+- ODbL summary: https://opendatacommons.org/licenses/odbl/summary/ · full text (read in Phase 2): https://opendatacommons.org/licenses/odbl/1-0/
 - MIMIC-IV docs: https://mimic.mit.edu/docs/iv/modules/hosp/labevents.html · d_labitems.html · admissions.html · transfers.html · poe.html · https://mimic.mit.edu/docs/iv/modules/ed/edstays.html · triage.html · vitalsign.html · pyxis.html · diagnosis.html
 - What's new in MIMIC-IV (date-shift change): https://mimic.mit.edu/docs/iv/about/whatsnew.html
 - Demo files: https://physionet.org/files/mimic-iv-ed-demo/2.2/ and https://physionet.org/files/mimic-iv-demo/2.2/ (with `SHA256SUMS.txt`)
@@ -562,7 +570,8 @@ Percentiles in marts are fixed-grain and labelled non-additive. Filtered percent
 | Admitted: arrival→admission / admission→departure (medians) | 264 / 85 min |
 | Lab rows / specimens / items | 107,727 / 11,122 / 498 |
 | Lab categories (rows) | Hematology 51,273 · Chemistry 47,125 · Blood Gas 9,329 |
-| Specimen collect→first result (non-blood-gas) | STAT 59 / 118 · ROUTINE 73 / 151 (median / P90 min) |
+| Specimen collect→first result (all eligible non-blood-gas specimens, n = 9,202) | STAT 59 / 119 · ROUTINE 79 / 293 (median / P90 min; corrected in v1.1) |
+| …same, specimens collected during a hospital transfer interval only | STAT 59 / 118 · ROUTINE 73 / 151 (the v1.0 figures) |
 | ED specimens collect→first result | 45 / 84 min (care unit = Emergency Department) |
 | Medicine ward specimens collect→first result | 84 / 165 min |
 | Anchor year groups (demo) | 2011–2013: 43 patients · 2014–2016: 57 patients |

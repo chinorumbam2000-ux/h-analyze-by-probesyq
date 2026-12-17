@@ -4,12 +4,23 @@
 
 | | |
 |---|---|
-| Document | Master Blueprint, v0.1 (initial) |
-| Status | Pre-implementation. No code written yet. No dataset selected yet. |
+| Document | Master Blueprint, v0.2 |
+| Status | Phase 2 (analytics foundation) complete. Dataset selected in Phase 1 ([dataset-selection.md](dataset-selection.md)). Amended by ADR-001 to ADR-005. |
 | Date | 2026-12-17 |
 | Flagship use case | Healthcare Turnaround-Time (TAT) Analytics |
 
 > **How to use this document:** each numbered section is the source for one area of the build. Decisions that are still open are marked **OPEN**. Assumptions are marked **ASSUMPTION** and must be checked against the chosen dataset. When something changes, record the decision in an ADR (`docs/adr/`) and update this file.
+
+> **Amendments in force (Phase 2).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
+>
+> | Blueprint section | Amended by | Change |
+> |---|---|---|
+> | §14 Dataset strategy | [ADR-001](adr/ADR-001-dataset-strategy.md) | Open MIMIC demos for the public build; credentialed MIMIC-IV-ED v2.2 + MIMIC-IV v3.1 for local-only analysis; one transformation architecture for both |
+> | §5 conventions (UTC/local timestamps), §6.2 `dim_date`, §7 M11/M12, §9 trends, day-of-week heatmaps, comparison periods | [ADR-002](adr/ADR-002-time-and-calendar-semantics.md) | No calendar, weekday, month or previous-period analysis on MIMIC. Hour of day and segment comparisons instead; era comparisons on full data only |
+> | §4 workflow stages, §2 lab/clinical-informatics value, §6.2 `dim_department` / `dim_encounter_type` | [ADR-003](adr/ADR-003-supported-workflow-stages.md) | Lab: collection → result available only (no order, receipt, analysis, verification or interface stages). ED: arrival → departure, plus the admission-time proxy |
+> | §11.5 privacy, §19 data leakage | [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md) | Data handling, disclosure control and the AI data rule |
+> | §5 repository structure, §13 tooling | [ADR-005](adr/ADR-005-analytics-toolchain.md), [architecture.md](architecture.md) | dbt Core 1.12 + dbt-duckdb; `analytics/dbt/` and `src/h_analyze/` layout |
+> | §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
 
 ---
 
@@ -575,6 +586,20 @@ Isolation: each upload gets its own schema or database file, with a retention li
 | Healthcare domain | Lab and ED workflow stages, STAT/routine and acuity handling, interface/result-availability delay, honest clinical scope |
 
 ---
+
+### 15.1 Permanent product requirement: public no-login recruiter demo
+
+**H-Analyze must ultimately have a public, no-login recruiter demo comparable to Signal and ResolveDesk.** A recruiter must not need PhysioNet credentials, a local installation, Python, dbt or any database setup.
+
+The public experience must eventually show:
+- a polished analytical dashboard;
+- turnaround-time findings;
+- pipeline and data-quality evidence;
+- metric definitions;
+- a lineage overview;
+- evidence-grounded analytics interaction.
+
+Every architecture decision must keep this deliverable possible using **open demo data or safely derived data only** (ADR-004). Phase 2 builds no UI. It keeps the path open: the whole demo pipeline rebuilds from open sources, every analytical row carries a `data_tier`, and the analytical layer exposes no invalid calendar fields.
 
 ## 16. Product Relationship (ProbeSyQ family)
 

@@ -1,0 +1,65 @@
+version: 2
+
+models:
+  - name: fct_turnaround_times
+    description: >
+      Main TAT fact: one row per workflow instance x active TAT definition, eligible or
+      not. Use only rows with is_tat_eligible = true for TAT statistics; compute median
+      and P90 at query time with quantile_cont over those rows (docs/metrics.md).
+      start_ts_shifted / end_ts_shifted are on a per-patient shifted calendar: never use
+      them for dates, weekdays, months or trends (ADR-002).
+    meta:
+      grain: one row per workflow_type x workflow_id x tat_definition_code
+      layer: core
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [workflow_type, workflow_id, tat_definition_code]
+    columns:
+      - name: tat_key
+        description: Surrogate key of (workflow_type, workflow_id, tat_definition_code).
+        data_tests: [unique, not_null]
+      - name: tat_definition_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_tat_definitions'), field: tat_definition_code}}
+      - name: workflow_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN']}}
+      - name: tat_minutes
+        description: End minus start in decimal minutes. NULL when an event is missing.
+      - name: is_tat_eligible
+        data_tests: [not_null]
+      - name: exclusion_reason
+        description: Primary (lowest-precedence) controlled reason; NULL when eligible.
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}
+      - name: start_hour_of_day
+        description: >
+          Hour (0-23) of the start event. Valid because MIMIC shifts dates by whole days,
+          preserving clock time (inference confirmed empirically in Phase 1; ADR-002).
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 23}}
+      - name: data_tier
+        data_tests:
+          - accepted_values: {arguments: {values: ['open_demo', 'synthetic_fixture']}}
+
+  - name: ops_source_reconciliation
+    description: Source -> staging row accounting per source table.
+    meta: {grain: one row per source table, layer: ops}
+    columns:
+      - name: source_table
+        data_tests: [unique, not_null]
+      - name: rows_lost
+        data_tests:
+          - accepted_values: {arguments: {values: [0], quote: false}}
+
+  - name: ops_tat_reconciliation
+    description: >
+      Population accounting per TAT definition: input rows, eligible rows, excluded rows
+      by reason, shares and exclusion rate.
+    meta: {grain: one row per tat_definition_code x outcome x exclusion_reason, layer: ops}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [tat_definition_code, outcome, exclusion_reason]

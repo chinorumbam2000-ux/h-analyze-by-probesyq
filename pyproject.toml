@@ -1,0 +1,42 @@
+[project]
+name = "h-analyze"
+version = "0.2.0"
+description = "H-Analyze by ProbeSyQ: healthcare analytics engineering and decision intelligence (Phase 2 analytics foundation)."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+authors = [{ name = "Munyaradzi Chinorumba" }]
+# Pinned exactly so a fresh clone builds the same warehouse. Versions chosen 2026-12-17;
+# see docs/architecture.md#toolchain for the reasoning.
+dependencies = [
+    "dbt-core==1.12.8",
+    "dbt-duckdb==1.12.0",
+    "duckdb==2.0.1",
+    "pyyaml==6.0.5",
+]
+
+[project.scripts]
+h-analyze = "h_analyze.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.17,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "demo: needs the downloaded open MIMIC demo files (skipped if absent)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

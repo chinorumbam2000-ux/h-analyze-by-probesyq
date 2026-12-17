@@ -1,0 +1,7 @@
+subject_id,hadm_id,transfer_id,eventtype,careunit,intime,outtime
+101,501,90001,ED,Emergency Department,2001-01-01 08:00:00,2001-01-01 12:00:00
+101,501,90002,admit,Medicine,2001-01-01 12:00:00,2001-01-03 10:00:00
+101,501,90003,discharge,,2001-01-03 10:00:00,
+106,502,90004,ED,Emergency Department,2001-01-07 07:00:00,2001-01-07 17:00:00
+106,502,90005,admit,Medicine,2001-01-07 17:00:00,2001-01-09 12:00:00
+106,502,90006,discharge,,2001-01-09 12:00:00,

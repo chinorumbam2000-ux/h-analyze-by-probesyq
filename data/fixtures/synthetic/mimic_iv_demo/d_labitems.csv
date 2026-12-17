@@ -1,0 +1,5 @@
+itemid,label,fluid,category
+9001,Synthetic Sodium,Blood,Chemistry
+9002,Synthetic Hemoglobin,Blood,Hematology
+9003,Synthetic pO2,Blood,Blood Gas
+9004,Synthetic Potassium,Blood,Chemistry

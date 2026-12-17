@@ -1,0 +1,73 @@
+# Data policy: open vs credentialed data
+
+Decision record: [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md). Rule of thumb: **if in doubt, do not publish.**
+
+## Data tiers
+
+| | Open demo | Synthetic fixtures | Credentialed full data |
+|---|---|---|---|
+| Datasets | MIMIC-IV-ED Demo v2.2, MIMIC-IV Clinical Database Demo v2.2 | Hand-written CSVs in `data/fixtures/synthetic/` | MIMIC-IV-ED v2.2, MIMIC-IV v3.1 |
+| Licence | ODbL-1.0 | Project files | PhysioNet Credentialed Health Data License 1.5.0 + DUA 1.5.0 |
+| How obtained | `h-analyze download` (official PhysioNet URLs, SHA-256 verified) | In the repo | Manually, by the credentialed builder only. **Never downloaded by H-Analyze code** |
+| Stored | `data/raw/` (gitignored) | Committed | Encrypted local disk, **outside this repo and outside OneDrive or any synced folder** |
+| In Git | No (re-acquired every build) | Yes | **Never** |
+| In CI | Yes (downloaded in the `open-demo` job) | Yes | **Never** |
+| Public hosting | The derived demo warehouse and dashboard (later), with ODbL notice | n/a | **Never at row level.** Disclosure-controlled aggregates only |
+| Sent to an LLM | Approved demo aggregates only (Phase 6) | n/a | **Never as rows.** Aggregates only after a new ADR (see below) |
+| `data_tier` value | `open_demo` | `synthetic_fixture` | `credentialed_full` (future) |
+
+## Rules for credentialed data
+
+1. Only the credentialed builder accesses it (DUA clause 3). It is not shared, and it is not reachable from shared drives, cloud sync, containers published elsewhere, or CI.
+2. Kept under physical and electronic security (DUA clause 4): an encrypted disk, a local DuckDB file outside the repo, and no copies in temp folders that sync.
+3. No re-identification attempts and no linkage to outside individual-level data (DUA clause 1). Anything that looks identifying is reported to PhysioNet as clause 5 directs.
+4. Nothing derived at row level leaves the machine: staged tables, extracts, Parquet, notebook outputs, screenshots, logs or error messages that contain rows.
+5. **Publishing results** (report, README numbers, figures):
+   - aggregates only;
+   - **cells with n < 11 suppressed** (H-Analyze project policy, see below);
+   - no case-level drill-through and no rare-category combinations;
+   - medians shown only when n ≥ 10, P90 only when n ≥ 30;
+   - labelled "computed privately under the PhysioNet DUA; reproducible by credentialed users at tag vX".
+6. **Code:** published openly. That is a project decision, and DUA clause 9 also requires it for openly disseminated results.
+
+**About the n < 11 threshold.** It is an **H-Analyze project policy**: a conservative way to meet DUA clause 2 ("avoid disclosure of the identity of any individual"). The DUA has no small-cell clause, and no authoritative source read in Phases 1–2 sets a number. The threshold may be tightened, but not relaxed without a new ADR.
+
+## AI / LLM rule
+
+PhysioNet's current guidance (2025-09-24) requires zero data retention by third-party LLM services and strongly recommends local LLMs. Therefore:
+
+- **Credentialed MIMIC rows are never sent to any external LLM API.**
+- The future AI layer works only on **approved aggregate query results, governed metrics and safe analytical summaries** returned by metric tools. It has no access to raw tables and does not generate free-form SQL against credentialed data.
+- The public recruiter demo's AI runs on the **open-demo** analytical layer only.
+- AI on any credentialed-tier output is disabled until an ADR documents a configuration that meets the guidance.
+
+## Attribution (ODbL §4.3)
+
+Every public view built from the demos must carry a notice such as:
+
+> Contains information from [MIMIC-IV-ED Demo](https://doi.org/10.13026/jzz5-vs76) and [MIMIC-IV Clinical Database Demo](https://doi.org/10.13026/dp1f-ex47), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+
+Citations for every dataset are in [`data/source_manifest.yml`](../data/source_manifest.yml) and [`NOTICE.md`](../NOTICE.md).
+
+## Safeguards (additional, not guarantees)
+
+- **`.gitignore`** excludes data folders, data file types (`*.csv` except seeds and synthetic fixtures, `*.gz`, `*.parquet`…), DuckDB files, notebooks, env and secret files.
+- **`h-analyze check-leaks`** runs in CI and in pytest. It blocks:
+  - files under `data/raw`, `data/external`, `data/credentialed` or `warehouse`;
+  - database, archive and binary data types;
+  - delimited files outside seeds and fixtures;
+  - files named like MIMIC tables;
+  - credentialed-looking paths (`mimic-iv-ed/`, `mimiciv/`);
+  - `.env*` and credential files;
+  - files over 1 MB;
+  - fixture IDs in real MIMIC ranges.
+- No credentialed target or loader exists in Phase 2.
+
+These checks reduce risk. They **do not guarantee** that no sensitive data can be committed: a renamed or reformatted file could pass them. The builder remains responsible under the DUA.
+
+## Before working with credentialed data (checklist)
+
+- [ ] PhysioNet credentialed access granted, CITI training complete, DUAs signed for MIMIC-IV and MIMIC-IV-ED
+- [ ] Encrypted local folder outside OneDrive and outside the repo
+- [ ] `full` dbt target added (ADR) pointing there; schema check of v3.1 against the v2.2 demo
+- [ ] Re-read the PhysioNet LLM guidance; confirm AI stays disabled for this tier

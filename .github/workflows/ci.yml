@@ -1,0 +1,80 @@
+name: CI
+
+# Runs without secrets and without credentialed data.
+#  - foundation: leak guard, lint, dbt parse/compile, full pipeline on SYNTHETIC fixtures
+#                (dbt build + data tests + unit tests), pytest. Linux and Windows.
+#  - open-demo:  downloads the OPEN MIMIC demo files from PhysioNet, verifies SHA-256,
+#                builds the warehouse and runs the demo reconciliation tests.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+  PYTHONUTF8: "1"
+
+jobs:
+  foundation:
+    name: foundation (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Install (locked)
+        run: uv sync --locked
+
+      - name: Data-leak guard (no source data, databases, env or credential files)
+        run: uv run h-analyze check-leaks
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: dbt deps / parse / compile (fixtures target)
+        run: |
+          uv run h-analyze load --target fixtures
+          uv run h-analyze dbt --target fixtures -- deps
+          uv run h-analyze dbt --target fixtures -- parse
+          uv run h-analyze dbt --target fixtures -- compile
+
+      - name: Tests (fixture pipeline build, data tests, unit tests, percentiles, acquisition)
+        run: uv run pytest -q
+
+  open-demo:
+    name: open MIMIC demo build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: foundation
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Download open demo files + verify checksums + build + reconcile
+        run: uv run h-analyze build --target demo
+      - name: Demo reconciliation tests
+        run: uv run pytest -q -m demo
+      - name: Confirm downloaded data is not tracked by git
+        run: |
+          test -z "$(git ls-files data/raw warehouse | grep -v README.md)"
+          uv run h-analyze check-leaks

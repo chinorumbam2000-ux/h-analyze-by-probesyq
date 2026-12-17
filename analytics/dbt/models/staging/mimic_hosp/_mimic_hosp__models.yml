@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: stg_mimic_hosp__patients
+    meta:
+      grain: one row per subject_id
+    columns:
+      - name: subject_id
+        data_tests: [unique, not_null]
+      - name: anchor_year_shifted
+        description: Shifted anchor year. Not a real calendar year (ADR-002).
+      - name: anchor_year_group
+        description: Real 3-year window containing anchor_year (era; ADR-002).
+
+  - name: stg_mimic_hosp__admissions
+    meta:
+      grain: one row per hadm_id
+    columns:
+      - name: hadm_id
+        data_tests: [unique, not_null]
+      - name: subject_id
+        data_tests: [not_null]
+      - name: admittime_ts
+        description: >
+          Hospital admission time. Its meaning for ED patients (admit order, decision or
+          bed assignment) is not documented, so ED intervals using it are proxies (ADR-003).
+        data_tests: [not_null]
+
+  - name: stg_mimic_hosp__transfers
+    meta:
+      grain: one row per transfer_id
+    columns:
+      - name: transfer_id
+        data_tests: [unique, not_null]
+      - name: eventtype
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['ED', 'admit', 'transfer', 'discharge']
+
+  - name: stg_mimic_hosp__labevents
+    description: >
+      Lab results. charttime is usually specimen acquisition; storetime is when the
+      result was made available in the laboratory system. MIMIC is not a LIS audit log:
+      there is no order, receipt, analysis, verification or interface timestamp (ADR-003).
+    meta:
+      grain: one row per labevent_id
+    columns:
+      - name: labevent_id
+        data_tests: [unique, not_null]
+      - name: specimen_id
+        data_tests: [not_null]
+      - name: itemid
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mimic_hosp__d_labitems')
+                field: itemid
+      - name: charttime_ts
+        description: "Source labevents.charttime (canonical LAB_SPECIMEN_COLLECTED)."
+        data_tests: [not_null]
+      - name: storetime_ts
+        description: "Source labevents.storetime (canonical LAB_RESULT_AVAILABLE). Nullable."
+      - name: priority
+        description: STAT / ROUTINE. NULL in the demo exactly for Blood Gas rows.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['STAT', 'ROUTINE']
+      - name: is_duplicate_specimen_item
+        description: More than one result row for the same specimen and item (0 in the demo).
+
+  - name: stg_mimic_hosp__d_labitems
+    meta:
+      grain: one row per itemid
+    columns:
+      - name: itemid
+        data_tests: [unique, not_null]
+      - name: category
+        data_tests: [not_null]

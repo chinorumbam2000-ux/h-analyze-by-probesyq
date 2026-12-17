@@ -1,0 +1,8 @@
+subject_id,stay_id,temperature,heartrate,resprate,o2sat,sbp,dbp,pain,acuity,chiefcomplaint
+101,1001,,,,,,,,2,synthetic complaint
+102,1002,,,,,,,,3,synthetic complaint
+103,1003,,,,,,,,4,synthetic complaint
+104,1004,,,,,,,,3,synthetic complaint
+104,1005,,,,,,,,2,synthetic complaint
+105,1006,,,,,,,,,synthetic complaint
+106,1007,,,,,,,,1,synthetic complaint

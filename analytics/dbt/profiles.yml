@@ -1,0 +1,15 @@
+# Connection profiles. No credentials: DuckDB is a local file.
+# The `h-analyze` CLI sets H_ANALYZE_DUCKDB_PATH to warehouse/h_analyze_<target>.duckdb.
+# A credentialed `full` target is intentionally NOT defined in Phase 2 (ADR-001, ADR-004);
+# when added it must point outside this repository and outside cloud-synced folders.
+h_analyze:
+  target: demo
+  outputs:
+    demo:
+      type: duckdb
+      path: "{{ env_var('H_ANALYZE_DUCKDB_PATH') }}"
+      threads: 4
+    fixtures:
+      type: duckdb
+      path: "{{ env_var('H_ANALYZE_DUCKDB_PATH') }}"
+      threads: 4

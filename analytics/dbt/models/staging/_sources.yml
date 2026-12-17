@@ -1,0 +1,41 @@
+version: 2
+
+# Raw tables are loaded unchanged (all columns VARCHAR) by `h-analyze load` from files
+# declared in data/source_manifest.yml. Each raw row carries lineage columns:
+# _source_dataset, _source_version, _data_tier, _source_file, _source_sha256, _loaded_at.
+
+sources:
+  - name: mimic_ed
+    schema: raw_mimic_ed
+    description: >
+      MIMIC-IV-ED tables. Demo build: MIMIC-IV-ED Demo v2.2 (ODbL-1.0,
+      doi:10.13026/jzz5-vs76). Only the tables needed for the ED/lab MVP are loaded.
+    meta:
+      manifest_keys: [mimic_iv_ed_demo]
+      calendar_semantics: "per-patient date shift; see ADR-002"
+    tables:
+      - name: edstays
+        description: One row per ED stay (stay_id).
+      - name: triage
+        description: Triage assessment per ED stay. Has NO time column (Phase 1).
+
+  - name: mimic_hosp
+    schema: raw_mimic_hosp
+    description: >
+      MIMIC-IV hosp module tables. Demo build: MIMIC-IV Clinical Database Demo v2.2
+      (ODbL-1.0, doi:10.13026/dp1f-ex47).
+    meta:
+      manifest_keys: [mimic_iv_demo]
+      calendar_semantics: "per-patient date shift; see ADR-002"
+    tables:
+      - name: patients
+      - name: admissions
+      - name: transfers
+      - name: labevents
+      - name: d_labitems
+
+  - name: raw_meta
+    schema: raw_meta
+    description: Load audit written by the Python loader (file, checksum, row count).
+    tables:
+      - name: load_log

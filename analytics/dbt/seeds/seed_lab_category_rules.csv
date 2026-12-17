@@ -1,0 +1,2 @@
+lab_category,reason_code,rationale
+Blood Gas,point_of_care_like,"All demo Blood Gas rows have NULL priority and a median collection-to-result time of 2 minutes (Phase 1), consistent with point-of-care testing rather than the central-lab path"

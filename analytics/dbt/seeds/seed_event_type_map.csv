@@ -1,0 +1,6 @@
+source_table,source_column,source_event_type,canonical_event,workflow_type,expected_distinct_per_workflow,is_active,source_semantics,documentation_url
+mimic_ed.edstays,intime,edstays.intime,ED_ARRIVED,ED_VISIT,one,true,Start of the ED stay as recorded in edstays.intime,https://mimic.mit.edu/docs/iv/modules/ed/edstays.html
+mimic_ed.edstays,outtime,edstays.outtime,ED_DEPARTED,ED_VISIT,one,true,End of the ED stay as recorded in edstays.outtime,https://mimic.mit.edu/docs/iv/modules/ed/edstays.html
+mimic_hosp.admissions,admittime,admissions.admittime,HOSP_ADMITTED,ED_VISIT,one,false,"Hospital admission time, linked through edstays.hadm_id; not documented as admit order or decision time",https://mimic.mit.edu/docs/iv/modules/hosp/admissions.html
+mimic_hosp.labevents,charttime,labevents.charttime,LAB_SPECIMEN_COLLECTED,LAB_SPECIMEN,one,true,"Usually the time the specimen was acquired; repeated on every result row of the specimen",https://mimic.mit.edu/docs/iv/modules/hosp/labevents.html
+mimic_hosp.labevents,storetime,labevents.storetime,LAB_RESULT_AVAILABLE,LAB_SPECIMEN,many,true,Time the measurement was made available in the laboratory system (one per result row),https://mimic.mit.edu/docs/iv/modules/hosp/labevents.html
