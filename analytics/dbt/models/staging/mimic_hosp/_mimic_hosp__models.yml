@@ -63,11 +63,11 @@ models:
       - name: storetime_ts
         description: "Source labevents.storetime (canonical LAB_RESULT_AVAILABLE). Nullable."
       - name: priority
-        description: STAT / ROUTINE. NULL in the demo exactly for Blood Gas rows.
+        description: >
+          STAT / ROUTINE. NULL in the demo exactly for Blood Gas rows. Permitted values are
+          governed by seed_lab_priorities (dim_lab_priority).
         data_tests:
-          - accepted_values:
-              arguments:
-                values: ['STAT', 'ROUTINE']
+          - relationships: {arguments: {to: ref('seed_lab_priorities'), field: source_value}}
       - name: is_duplicate_specimen_item
         description: More than one result row for the same specimen and item (0 in the demo).
 

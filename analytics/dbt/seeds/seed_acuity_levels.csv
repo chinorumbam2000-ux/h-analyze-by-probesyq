@@ -1,0 +1,7 @@
+acuity_key,acuity_level,display_label,sort_order,description
+ESI_1,1,ESI 1 (highest priority),1,"Emergency Severity Index level 1. MIMIC triage.acuity: 'Level 1 is the highest priority, while level 5 is the lowest priority', assigned by a registered nurse."
+ESI_2,2,ESI 2,2,Emergency Severity Index level 2
+ESI_3,3,ESI 3,3,Emergency Severity Index level 3
+ESI_4,4,ESI 4,4,Emergency Severity Index level 4
+ESI_5,5,ESI 5 (lowest priority),5,Emergency Severity Index level 5
+NOT_RECORDED,,Not recorded,9,triage.acuity is NULL

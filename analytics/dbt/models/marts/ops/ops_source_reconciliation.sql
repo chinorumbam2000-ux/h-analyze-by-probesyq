@@ -4,6 +4,7 @@
 {% set tables = [
     ('mimic_ed', 'edstays', 'stg_mimic_ed__edstays', 'is_outtime_before_intime'),
     ('mimic_ed', 'triage', 'stg_mimic_ed__triage', 'is_acuity_missing'),
+    ('mimic_ed', 'pyxis', 'stg_mimic_ed__pyxis', 'is_charttime_missing'),
     ('mimic_hosp', 'patients', 'stg_mimic_hosp__patients', 'false'),
     ('mimic_hosp', 'admissions', 'stg_mimic_hosp__admissions', 'is_dischtime_before_admittime'),
     ('mimic_hosp', 'transfers', 'stg_mimic_hosp__transfers', 'is_outtime_before_intime'),

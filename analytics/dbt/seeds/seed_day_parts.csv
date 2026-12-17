@@ -1,0 +1,5 @@
+day_part_code,display_label,start_hour,end_hour_exclusive,sort_order
+OVERNIGHT,Overnight (00-06),0,6,1
+MORNING,Morning (06-12),6,12,2
+AFTERNOON,Afternoon (12-18),12,18,3
+EVENING,Evening (18-24),18,24,4

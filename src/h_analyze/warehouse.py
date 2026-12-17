@@ -19,6 +19,7 @@ from pathlib import Path
 
 import duckdb
 
+from h_analyze import pipeline_status
 from h_analyze.acquire import ChecksumError, local_path, sha256_of, verify_dataset
 from h_analyze.manifest import Dataset, open_datasets
 from h_analyze.paths import FIXTURES_DIR, REPO_ROOT, warehouse_path
@@ -99,6 +100,11 @@ def build_raw_layer(
             )
             """
         )
+        # Pipeline-run metadata, filled by h_analyze.pipeline_status after `dbt build`
+        # and read by the mart_pipeline_status model. Created empty so dbt can always
+        # resolve the sources.
+        con.execute(pipeline_status.NODE_RESULTS_DDL)
+        con.execute(pipeline_status.RELATION_METRICS_DDL)
         for ds, table, path, sha in files:
             con.execute(f"create schema if not exists {ds.raw_schema}")
             shown = _display_path(path)

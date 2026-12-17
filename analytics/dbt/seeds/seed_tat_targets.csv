@@ -1,0 +1,6 @@
+target_code,tat_definition_code,segment_dimension,segment_value,threshold_minutes,comparison,unit,target_type,source_citation,applicability,effective_context,amber_from_pct_of_threshold
+DEMO_ED_LOS,ED_ARRIVAL_TO_DEPARTURE,all,,360,lte,minutes,demo_target,demo_target,All eligible ED stays,Illustrative only. Open-demo build. Not a clinical or regulatory standard.,90
+DEMO_ED_ADMISSION_TO_DEPARTURE,ED_ADMISSION_TO_DEPARTURE,all,,120,lte,minutes,demo_target,demo_target,Admitted ED stays,Illustrative only. Open-demo build. Not a clinical or regulatory standard.,90
+DEMO_ED_FIRST_LAB,ED_ARRIVAL_TO_FIRST_LAB_COLLECTION,all,,60,lte,minutes,demo_target,demo_target,ED stays with an attributed lab,Illustrative only. Open-demo build. Not a clinical or regulatory standard.,90
+DEMO_LAB_FIRST_STAT,LAB_COLLECT_TO_FIRST_RESULT,lab_priority,STAT,60,lte,minutes,demo_target,demo_target,STAT specimens,Illustrative only. Open-demo build. Not a clinical or regulatory standard.,90
+DEMO_LAB_FIRST_ROUTINE,LAB_COLLECT_TO_FIRST_RESULT,lab_priority,ROUTINE,240,lte,minutes,demo_target,demo_target,Routine specimens,Illustrative only. Open-demo build. Not a clinical or regulatory standard.,90

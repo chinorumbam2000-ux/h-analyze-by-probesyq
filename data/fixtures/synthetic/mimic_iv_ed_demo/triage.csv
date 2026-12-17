@@ -6,3 +6,5 @@ subject_id,stay_id,temperature,heartrate,resprate,o2sat,sbp,dbp,pain,acuity,chie
 104,1005,,,,,,,,2,synthetic complaint
 105,1006,,,,,,,,,synthetic complaint
 106,1007,,,,,,,,1,synthetic complaint
+108,1008,,,,,,,,3,synthetic complaint
+109,1009,,,,,,,,5,synthetic complaint

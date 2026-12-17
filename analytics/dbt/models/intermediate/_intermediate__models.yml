@@ -2,13 +2,66 @@ version: 2
 
 models:
   - name: int_ed_stays__enriched
+    description: >
+      ED stays with triage acuity, the linked hospital admission and governed dimension
+      keys. is_in_admitted_population = disposition ADMITTED and linked admission exists.
+      is_hadm_disposition_mismatch flags a hadm_id with any other disposition.
     meta: {grain: one row per stay_id}
     columns:
       - name: stay_id
         data_tests: [unique, not_null]
+      - name: acuity_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_acuity_levels'), field: acuity_key}}
+      - name: disposition_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_dispositions'), field: disposition_key}}
+      - name: arrival_mode_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_arrival_modes'), field: arrival_mode_key}}
+
+  - name: int_ed_pyxis__stay_window
+    description: >
+      Each Pyxis row placed relative to its ED stay [intime, outtime]. Only within_stay
+      rows feed ED_PYXIS_MED_CHARTED; the rest are kept and counted.
+    meta: {grain: one row per pyxis_row_key}
+    columns:
+      - name: pyxis_row_key
+        data_tests: [unique, not_null]
+      - name: stay_interval_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['within_stay', 'before_arrival', 'after_departure',
+                         'missing_charttime', 'no_matching_stay']
+
+  - name: int_ed_stays__first_lab_collection
+    description: >
+      Reusable first-lab-in-ED model: earliest collection among specimens attributed to
+      the stay (time-window rule, ambiguous specimens excluded, any lab category).
+      Tie-break: lowest specimen_id. Stays with no attributed specimen have
+      n_attributed_specimens = 0 and NULL first-lab columns.
+    meta: {grain: one row per stay_id (all stays)}
+    columns:
+      - name: stay_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships: {arguments: {to: ref('stg_mimic_ed__edstays'), field: stay_id}}
+      - name: n_attributed_specimens
+        data_tests: [not_null]
+      - name: first_lab_specimen_id
+        data_tests:
+          - relationships: {arguments: {to: ref('int_lab_specimens'), field: specimen_id}}
 
   - name: int_lab_specimens
-    description: Specimen attributes and quality counts. Timing comes from the event model.
+    description: >
+      Specimen attributes, quality counts and result completeness
+      (complete / partial / none by storetime presence). Timing comes from the event model.
     meta: {grain: one row per specimen_id}
     columns:
       - name: specimen_id
@@ -16,6 +69,14 @@ models:
       - name: scope_exclusion_reason
         data_tests:
           - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}
+      - name: result_completeness_status
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['complete', 'partial', 'none']}}
+      - name: lab_priority_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_lab_priorities'), field: lab_priority_key}}
 
   - name: int_lab_specimens__ed_attributed
     description: >
@@ -36,11 +97,35 @@ models:
         data_tests:
           - relationships: {arguments: {to: ref('stg_mimic_ed__edstays'), field: stay_id}}
 
+  - name: int_lab_specimens__care_unit
+    description: >
+      Care-unit attribution from transfers (hospital ADT location): same subject,
+      non-discharge transfer with outtime, intime <= collection < outtime. At most one
+      unit per specimen; ambiguous matches get none and are flagged; unmatched specimens
+      are kept with status no_matching_transfer.
+    meta: {grain: one row per specimen_id (all specimens)}
+    columns:
+      - name: specimen_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships: {arguments: {to: ref('int_lab_specimens'), field: specimen_id}}
+      - name: care_unit_attribution_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['attributed', 'no_matching_transfer', 'ambiguous_care_unit_match']
+      - name: transfer_id
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_mimic_hosp__transfers'), field: transfer_id}}
+
   - name: int_workflow_events__unioned
     description: >
-      Shared event model: ED and lab source timestamps mapped to canonical events by
-      seed_event_type_map, with source table/column/event type and identifiers preserved.
-    meta: {grain: one row per source row x mapped timestamp column (non-null)}
+      Shared event model: ED, admission, Pyxis and lab source timestamps mapped to
+      canonical events per workflow type by seed_event_type_map, with source
+      table/column/event type and identifiers preserved.
+    meta: {grain: one row per workflow x source row x mapped timestamp column (non-null)}
     columns:
       - name: event_key
         data_tests: [unique, not_null]
@@ -48,6 +133,9 @@ models:
         data_tests:
           - not_null
           - relationships: {arguments: {to: ref('seed_event_type_map'), field: canonical_event}}
+      - name: workflow_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
 
   - name: int_workflow_event_milestones
     meta: {grain: one row per workflow_type x workflow_id x canonical_event}
@@ -57,14 +145,37 @@ models:
             combination_of_columns: [workflow_type, workflow_id, canonical_event]
 
   - name: int_workflows
-    description: Registry of workflow instances = the population denominator for TAT.
+    description: Registry of workflow instances with governed dimension keys and quality attributes.
     meta: {grain: one row per workflow_type x workflow_id}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [workflow_type, workflow_id]
+    columns:
+      - name: workflow_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
+      - name: result_completeness_status
+        data_tests:
+          - accepted_values: {arguments: {values: ['complete', 'partial', 'none']}}
+
+  - name: int_workflow_populations
+    description: Population membership per workflow (implements seed_tat_populations).
+    meta: {grain: one row per population_code x workflow_type x workflow_id}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [population_code, workflow_type, workflow_id]
+    columns:
+      - name: population_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_tat_populations'), field: population_code}}
 
   - name: int_turnaround_times__evaluated
+    description: >
+      The single interval engine: one row per in-population workflow x active TAT
+      definition, with duration, eligibility, primary and all exclusion reasons and flags.
     meta: {grain: one row per workflow x active TAT definition}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
@@ -97,18 +208,51 @@ unit_tests:
         - {specimen_id: 4, n_matching_ed_stays: 0, ed_stay_id: null, ed_attribution_status: no_matching_ed_stay}
         - {specimen_id: 5, n_matching_ed_stays: 0, ed_stay_id: null, ed_attribution_status: no_matching_ed_stay}
 
-  - name: ut_tat_reason_precedence_and_flags
+  - name: ut_care_unit_half_open_interval_and_ambiguity
+    description: >
+      A collection at the exact moment of a move belongs to the unit moved INTO
+      (half-open interval); overlapping intervals give no unit (ambiguous); discharge rows
+      and open rows never match; another patient's transfers never match.
+    model: int_lab_specimens__care_unit
+    given:
+      - input: ref('int_lab_specimens')
+        rows:
+          - {specimen_id: 1, subject_id: 10, collection_ts: "2001-01-01 09:00:00"}
+          - {specimen_id: 2, subject_id: 10, collection_ts: "2001-01-01 12:00:00"}
+          - {specimen_id: 3, subject_id: 10, collection_ts: "2001-01-01 15:00:00"}
+          - {specimen_id: 4, subject_id: 10, collection_ts: "2001-01-02 10:00:00"}
+          - {specimen_id: 5, subject_id: 20, collection_ts: "2001-01-01 09:00:00"}
+      - input: ref('stg_mimic_hosp__transfers')
+        rows:
+          - {transfer_id: 1, subject_id: 10, careunit: ED, intime_ts: "2001-01-01 08:00:00", outtime_ts: "2001-01-01 12:00:00", is_discharge_event: false}
+          - {transfer_id: 2, subject_id: 10, careunit: Ward, intime_ts: "2001-01-01 12:00:00", outtime_ts: "2001-01-02 09:00:00", is_discharge_event: false}
+          - {transfer_id: 3, subject_id: 10, careunit: ICU, intime_ts: "2001-01-01 14:00:00", outtime_ts: "2001-01-01 16:00:00", is_discharge_event: false}
+          - {transfer_id: 4, subject_id: 10, careunit: null, intime_ts: "2001-01-02 09:00:00", outtime_ts: null, is_discharge_event: true}
+    expect:
+      rows:
+        - {specimen_id: 1, n_matching_transfers: 1, transfer_id: 1, care_unit_name: ED, care_unit_attribution_status: attributed}
+        - {specimen_id: 2, n_matching_transfers: 1, transfer_id: 2, care_unit_name: Ward, care_unit_attribution_status: attributed}
+        - {specimen_id: 3, n_matching_transfers: 2, transfer_id: null, care_unit_name: null, care_unit_attribution_status: ambiguous_care_unit_match}
+        - {specimen_id: 4, n_matching_transfers: 0, transfer_id: null, care_unit_name: null, care_unit_attribution_status: no_matching_transfer}
+        - {specimen_id: 5, n_matching_transfers: 0, transfer_id: null, care_unit_name: null, care_unit_attribution_status: no_matching_transfer}
+
+  - name: ut_tat_reason_precedence_flags_partials_and_population
     description: >
       Scope exclusion outranks data defects; missing end and negative durations are
       excluded with the controlled reason; zero and over-threshold durations stay eligible
-      but are flagged.
+      but are flagged. A definition that needs the complete result set excludes a partial
+      specimen (incomplete_result_set) while the first-result definition keeps it; a
+      zero-minute spread is not flagged when flag_zero_duration is false; workflows
+      outside a definition's population get no row for it.
     model: int_turnaround_times__evaluated
     given:
       - input: ref('seed_tat_definitions')
         format: csv
         rows: |
-          tat_definition_code,display_name,workflow_type,start_event,start_selection,end_event,end_selection,unit,population,eligibility_rule,support_status,review_threshold_minutes,known_limitation,is_active,activation_note
-          T1,t,LAB_SPECIMEN,C,first,R,first,minutes,p,r,directly_derivable,100,k,true,a
+          tat_definition_code,display_name,workflow_type,population_code,start_event,start_selection,end_event,end_selection,unit,eligibility_rule,support_status,requires_complete_event_set,flag_zero_duration,review_threshold_minutes,known_limitation,is_active,activation_note
+          T1,t,LAB_SPECIMEN,P1,C,first,R,first,minutes,r,directly_derivable,false,true,100,k,true,a
+          T2,t,LAB_SPECIMEN,P2,C,first,R,last,minutes,r,directly_derivable,true,false,100,k,true,a
+          T3,t,LAB_SPECIMEN,P2,C,first,R,last,minutes,r,directly_derivable,true,false,100,k,false,inactive
       - input: ref('seed_dq_reason_codes')
         format: csv
         rows: |
@@ -116,15 +260,31 @@ unit_tests:
           point_of_care_like,scope_exclusion,10,LAB_SPECIMEN,d,e
           missing_start_timestamp,data_exclusion,20,ANY,d,e
           missing_end_timestamp,data_exclusion,30,ANY,d,e
+          incomplete_result_set,data_exclusion,35,LAB_SPECIMEN,d,e
           negative_duration,data_exclusion,40,ANY,d,e
+      - input: ref('int_workflow_populations')
+        rows:
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 1}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 2}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 3}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 4}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 5}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 6}
+          - {population_code: P1, workflow_type: LAB_SPECIMEN, workflow_id: 7}
+          - {population_code: P2, workflow_type: LAB_SPECIMEN, workflow_id: 1}
+          - {population_code: P2, workflow_type: LAB_SPECIMEN, workflow_id: 7}
+          - {population_code: P2, workflow_type: LAB_SPECIMEN, workflow_id: 8}
       - input: ref('int_workflows')
         rows:
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 1, scope_exclusion_reason: null}
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 2, scope_exclusion_reason: point_of_care_like}
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 3, scope_exclusion_reason: null}
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 4, scope_exclusion_reason: null}
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 5, scope_exclusion_reason: null}
-          - {workflow_type: LAB_SPECIMEN, workflow_id: 6, scope_exclusion_reason: null}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 1, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 2, scope_exclusion_reason: point_of_care_like, result_completeness_status: none}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 3, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 4, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 5, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 6, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 7, scope_exclusion_reason: null, result_completeness_status: partial}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 8, scope_exclusion_reason: null, result_completeness_status: complete}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 9, scope_exclusion_reason: null, result_completeness_status: complete}
       - input: ref('int_workflow_event_milestones')
         rows:
           - {workflow_type: LAB_SPECIMEN, workflow_id: 1, canonical_event: C, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
@@ -137,11 +297,21 @@ unit_tests:
           - {workflow_type: LAB_SPECIMEN, workflow_id: 5, canonical_event: C, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
           - {workflow_type: LAB_SPECIMEN, workflow_id: 5, canonical_event: R, first_event_ts: "2001-01-01 10:00:00", last_event_ts: "2001-01-01 10:00:00"}
           - {workflow_type: LAB_SPECIMEN, workflow_id: 6, canonical_event: R, first_event_ts: "2001-01-01 10:00:00", last_event_ts: "2001-01-01 10:00:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 7, canonical_event: C, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 7, canonical_event: R, first_event_ts: "2001-01-01 08:10:00", last_event_ts: "2001-01-01 08:10:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 8, canonical_event: C, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 8, canonical_event: R, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 9, canonical_event: C, first_event_ts: "2001-01-01 08:00:00", last_event_ts: "2001-01-01 08:00:00"}
+          - {workflow_type: LAB_SPECIMEN, workflow_id: 9, canonical_event: R, first_event_ts: "2001-01-01 08:10:00", last_event_ts: "2001-01-01 08:10:00"}
     expect:
       rows:
-        - {workflow_id: 1, tat_minutes: 30, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration: false, exceeds_review_threshold: false}
-        - {workflow_id: 2, tat_minutes: null, is_tat_eligible: false, exclusion_reason: point_of_care_like, exclusion_reasons_all: "point_of_care_like,missing_end_timestamp", is_zero_duration: false, exceeds_review_threshold: false}
-        - {workflow_id: 3, tat_minutes: -10, is_tat_eligible: false, exclusion_reason: negative_duration, exclusion_reasons_all: negative_duration, is_zero_duration: false, exceeds_review_threshold: false}
-        - {workflow_id: 4, tat_minutes: 0, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration: true, exceeds_review_threshold: false}
-        - {workflow_id: 5, tat_minutes: 120, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration: false, exceeds_review_threshold: true}
-        - {workflow_id: 6, tat_minutes: null, is_tat_eligible: false, exclusion_reason: missing_start_timestamp, exclusion_reasons_all: missing_start_timestamp, is_zero_duration: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 1, tat_minutes: 30, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 2, tat_minutes: null, is_tat_eligible: false, exclusion_reason: point_of_care_like, exclusion_reasons_all: "point_of_care_like,missing_end_timestamp", is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 3, tat_minutes: -10, is_tat_eligible: false, exclusion_reason: negative_duration, exclusion_reasons_all: negative_duration, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 4, tat_minutes: 0, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: true, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 5, tat_minutes: 120, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: false, exceeds_review_threshold: true}
+        - {tat_definition_code: T1, workflow_id: 6, tat_minutes: null, is_tat_eligible: false, exclusion_reason: missing_start_timestamp, exclusion_reasons_all: missing_start_timestamp, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T1, workflow_id: 7, tat_minutes: 10, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T2, workflow_id: 1, tat_minutes: 60, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T2, workflow_id: 7, tat_minutes: 10, is_tat_eligible: false, exclusion_reason: incomplete_result_set, exclusion_reasons_all: incomplete_result_set, is_zero_duration_flagged: false, exceeds_review_threshold: false}
+        - {tat_definition_code: T2, workflow_id: 8, tat_minutes: 0, is_tat_eligible: true, exclusion_reason: null, exclusion_reasons_all: null, is_zero_duration_flagged: false, exceeds_review_threshold: false}

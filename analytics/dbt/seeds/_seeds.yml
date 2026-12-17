@@ -1,22 +1,41 @@
 version: 2
 
+# Configuration and controlled vocabularies. Business rules live here as data, not in SQL:
+# TAT definitions, populations, event mapping, stage pathways, reason codes, domain values
+# and targets. Every seed is tested for keys, permitted values and cross-references.
+
 seeds:
+  # ---------------------------------------------------------------- TAT engine configuration
   - name: seed_tat_definitions
     description: >
-      Configuration-driven TAT definitions (one row per definition). Only intervals the
-      sources support are listed (ADR-003). is_active marks the definitions built into
-      fct_turnaround_times in this phase; inactive rows are documented, not computed.
+      The single authoritative list of TAT definitions (ADR-003, ADR-006). Every TAT in
+      every fact is evaluated from these rows by int_turnaround_times__evaluated. Only
+      intervals the sources support are listed. requires_complete_event_set excludes
+      partially observed specimens (incomplete_result_set) where the definition needs
+      every result; flag_zero_duration says whether a 0-minute duration is suspicious.
     config:
       column_types:
         review_threshold_minutes: integer
+        requires_complete_event_set: boolean
+        flag_zero_duration: boolean
         is_active: boolean
     columns:
       - name: tat_definition_code
         data_tests: [unique, not_null]
+      - name: workflow_type
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
+      - name: population_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_tat_populations'), field: population_code}}
       - name: start_selection
         data_tests: [{accepted_values: {arguments: {values: ['first', 'last']}}}]
       - name: end_selection
         data_tests: [{accepted_values: {arguments: {values: ['first', 'last']}}}]
+      - name: unit
+        data_tests: [{accepted_values: {arguments: {values: ['minutes']}}}]
       - name: support_status
         data_tests:
           - accepted_values:
@@ -28,20 +47,124 @@ seeds:
       - name: end_event
         data_tests:
           - relationships: {arguments: {to: ref('seed_event_type_map'), field: canonical_event}}
+      - name: review_threshold_minutes
+        data_tests: [not_null]
+      - name: requires_complete_event_set
+        data_tests: [not_null]
+      - name: flag_zero_duration
+        data_tests: [not_null]
+
+  - name: seed_tat_populations
+    description: >
+      Population codes. A workflow is in a definition's population when
+      int_workflow_populations lists it under the definition's population_code. Workflows
+      outside a population are counted in reconciliation, never silently dropped.
+    columns:
+      - name: population_code
+        data_tests: [unique, not_null]
+      - name: workflow_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
 
   - name: seed_event_type_map
     description: >
-      Maps a source timestamp column to a canonical workflow event. The source event type
-      and source semantics are preserved alongside the canonical name.
+      Maps a source timestamp column to a canonical workflow event, per workflow type. The
+      source event type and documented source semantics are kept next to the canonical name.
+      The same source column may feed several workflow types (labevents.charttime feeds
+      LAB_SPECIMEN, LAB_RESULT and, for attributed specimens, ED_VISIT).
     config:
       column_types:
         is_active: boolean
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [workflow_type, source_event_type]
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [workflow_type, source_table, source_column]
     columns:
       - name: source_event_type
-        data_tests: [unique, not_null]
+        data_tests: [not_null]
+      - name: canonical_event
+        data_tests: [not_null]
+      - name: workflow_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
       - name: expected_distinct_per_workflow
         data_tests: [{accepted_values: {arguments: {values: ['one', 'many']}}}]
 
+  - name: seed_workflow_pathways
+    description: >
+      Workflow pathways whose stages add up exactly to a total TAT definition. Only
+      pathways built from source-supported events exist; no stage is invented (ADR-003).
+    columns:
+      - name: pathway_code
+        data_tests: [unique, not_null]
+      - name: population_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_tat_populations'), field: population_code}}
+      - name: total_tat_definition_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_tat_definitions'), field: tat_definition_code}}
+
+  - name: seed_workflow_stages
+    description: Ordered, contiguous stages of each pathway. Each stage is a TAT definition.
+    config:
+      column_types:
+        stage_order: integer
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [pathway_code, stage_order]
+    columns:
+      - name: stage_code
+        data_tests: [unique, not_null]
+      - name: pathway_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_workflow_pathways'), field: pathway_code}}
+      - name: tat_definition_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_tat_definitions'), field: tat_definition_code}}
+
+  - name: seed_tat_targets
+    description: >
+      Configurable targets. target_type 'demo_target' marks illustrative values with no
+      clinical or regulatory standing; they must be labelled "Demo target" wherever shown.
+      A cited_standard row must carry its source in source_citation. The most specific
+      segment wins over 'all' when applied to a TAT row.
+    config:
+      column_types:
+        threshold_minutes: double
+        amber_from_pct_of_threshold: double
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [tat_definition_code, segment_dimension, segment_value]
+    columns:
+      - name: target_code
+        data_tests: [unique, not_null]
+      - name: tat_definition_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_tat_definitions'), field: tat_definition_code}}
+      - name: segment_dimension
+        data_tests:
+          - accepted_values: {arguments: {values: ['all', 'lab_priority', 'acuity']}}
+      - name: threshold_minutes
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, inclusive: false}}
+      - name: comparison
+        data_tests: [{accepted_values: {arguments: {values: ['lte']}}}]
+      - name: target_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['demo_target', 'cited_standard']}}
+      - name: source_citation
+        data_tests: [not_null]
+      - name: amber_from_pct_of_threshold
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 100}}
+
+  # ---------------------------------------------------------------- data-quality vocabulary
   - name: seed_dq_reason_codes
     description: Controlled vocabulary of exclusion reasons, attribution outcomes and quality flags.
     config:
@@ -64,3 +187,69 @@ seeds:
       - name: reason_code
         data_tests:
           - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}
+
+  # ---------------------------------------------------------------- domain values (dimensions)
+  - name: seed_acuity_levels
+    description: ESI acuity levels as recorded in MIMIC-IV-ED triage.acuity (1 highest priority).
+    config:
+      column_types:
+        acuity_level: integer
+        sort_order: integer
+    columns:
+      - name: acuity_key
+        data_tests: [unique, not_null]
+      - name: acuity_level
+        data_tests: [unique]
+
+  - name: seed_lab_priorities
+    description: Lab priority values as recorded in labevents.priority.
+    config:
+      column_types:
+        sort_order: integer
+    columns:
+      - name: lab_priority_key
+        data_tests: [unique, not_null]
+      - name: source_value
+        data_tests: [unique]
+
+  - name: seed_dispositions
+    description: ED disposition values as recorded in edstays.disposition, with a reporting group.
+    config:
+      column_types:
+        sort_order: integer
+    columns:
+      - name: disposition_key
+        data_tests: [unique, not_null]
+
+  - name: seed_arrival_modes
+    description: ED arrival transport values as recorded in edstays.arrival_transport.
+    config:
+      column_types:
+        sort_order: integer
+    columns:
+      - name: arrival_mode_key
+        data_tests: [unique, not_null]
+
+  - name: seed_shifts
+    description: >
+      Configured shift boundaries (analytical convention, not the hospital's real staffing
+      pattern). end_hour_exclusive < start_hour means the shift wraps midnight.
+    config:
+      column_types:
+        start_hour: integer
+        end_hour_exclusive: integer
+        sort_order: integer
+    columns:
+      - name: shift_code
+        data_tests: [unique, not_null]
+
+  - name: seed_day_parts
+    description: Fixed four-part division of the 24-hour clock.
+    config:
+      column_types:
+        start_hour: integer
+        end_hour_exclusive: integer
+        sort_order: integer
+    columns:
+      - name: day_part_code
+        data_tests: [unique, not_null]

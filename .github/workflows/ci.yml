@@ -4,7 +4,8 @@ name: CI
 #  - foundation: leak guard, lint, dbt parse/compile, full pipeline on SYNTHETIC fixtures
 #                (dbt build + data tests + unit tests), pytest. Linux and Windows.
 #  - open-demo:  downloads the OPEN MIMIC demo files from PhysioNet, verifies SHA-256,
-#                builds the warehouse and runs the demo reconciliation tests.
+#                builds the warehouse, runs the demo reconciliation tests and generates
+#                dbt docs (as a build check only: docs are never uploaded or deployed).
 
 on:
   push:
@@ -74,6 +75,8 @@ jobs:
         run: uv run h-analyze build --target demo
       - name: Demo reconciliation tests
         run: uv run pytest -q -m demo
+      - name: dbt docs generate (build check only; not uploaded or deployed)
+        run: uv run h-analyze docs --target demo
       - name: Confirm downloaded data is not tracked by git
         run: |
           test -z "$(git ls-files data/raw warehouse | grep -v README.md)"

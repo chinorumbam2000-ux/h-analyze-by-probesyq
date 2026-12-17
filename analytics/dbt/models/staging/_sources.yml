@@ -18,6 +18,11 @@ sources:
         description: One row per ED stay (stay_id).
       - name: triage
         description: Triage assessment per ED stay. Has NO time column (Phase 1).
+      - name: pyxis
+        description: >
+          Medicine dispensations made via the Pyxis system. charttime is "the time at which
+          the medication was charted, which is the closest approximation to the time the
+          medication was administered". A row is not necessarily a unique dispensation.
 
   - name: mimic_hosp
     schema: raw_mimic_hosp
@@ -39,3 +44,13 @@ sources:
     description: Load audit written by the Python loader (file, checksum, row count).
     tables:
       - name: load_log
+      - name: dbt_node_results
+        description: >
+          Written by the CLI after the main dbt build: one row per dbt node executed
+          (model, seed, test, unit test) with its status, parsed from run_results.json and
+          manifest.json. Empty until the collector runs.
+      - name: relation_metrics
+        description: >
+          Written by the CLI after the main dbt build: one row per built relation with its
+          row count, input row count (sum over parent relations) and, where the relation
+          has is_tat_eligible, eligible and excluded rows. Empty until the collector runs.

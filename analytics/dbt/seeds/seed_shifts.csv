@@ -1,0 +1,4 @@
+shift_code,display_label,start_hour,end_hour_exclusive,sort_order,note
+DAY,Day (07-15),7,15,1,Analytical convention (blueprint ASSUMPTION). Not BIDMC's actual staffing pattern.
+EVENING,Evening (15-23),15,23,2,Analytical convention (blueprint ASSUMPTION). Not BIDMC's actual staffing pattern.
+NIGHT,Night (23-07),23,7,3,Analytical convention; wraps midnight (hours 23 and 0-6).

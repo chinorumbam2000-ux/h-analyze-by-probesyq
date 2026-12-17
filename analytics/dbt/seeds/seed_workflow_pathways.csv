@@ -1,0 +1,3 @@
+pathway_code,workflow_type,display_name,population_code,total_tat_definition_code,description
+ED_ADMITTED_PATHWAY,ED_VISIT,Admitted ED pathway,ED_STAYS_ADMITTED_WITH_LINKED_ADMISSION,ED_ARRIVAL_TO_DEPARTURE,"Arrival to hospital admission time, then admission time to ED departure. The two stages add up exactly to ED length of stay."
+LAB_SPECIMEN_RESULT_PATHWAY,LAB_SPECIMEN,Lab specimen result pathway,ALL_LAB_SPECIMENS,LAB_COLLECT_TO_LAST_RESULT,"Collection to first result available, then first to last result available. The two stages add up exactly to collection to last result."

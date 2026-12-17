@@ -27,8 +27,8 @@ def _quantiles(values: list[float]) -> tuple[float, float]:
         ([5], 5.0, 5.0),
         ([1, 2], 1.5, 1.9),
         ([7, 1, 3], 3.0, 6.2),  # unsorted input; p90 pos 1.8 -> 3 + .8*4
-        ([60, 150, 240, 360, 360, 600], 300.0, 480.0),  # = fixture ED LOS
-        ([0, 30, 45, 75, 90, 120, 11520], 75.0, 4680.0),  # = fixture lab first result
+        ([60, 150, 240, 240, 360, 360, 600, 660], 300.0, 618.0),  # = fixture ED LOS
+        ([0, 30, 40, 45, 75, 90, 120, 11520], 60.0, 3540.0),  # = fixture lab first result
     ],
 )
 def test_quantile_cont_matches_hand_computation(values, median, p90):
@@ -39,11 +39,24 @@ def test_quantile_cont_matches_hand_computation(values, median, p90):
 
 def test_median_of_group_medians_is_not_the_overall_median():
     """Why percentiles are never pre-aggregated for roll-up."""
-    stat, routine = [0, 30, 45, 120], [75, 90, 11520]
+    stat, routine = [0, 30, 40, 45, 120], [75, 90, 11520]  # = fixture lab first result
     overall, _ = _quantiles(stat + routine)
     m_stat, _ = _quantiles(stat)
     m_routine, _ = _quantiles(routine)
     median_of_medians, _ = _quantiles([m_stat, m_routine])
-    assert (m_stat, m_routine, overall) == (37.5, 90.0, 75.0)
-    assert median_of_medians == pytest.approx(63.75)
+    assert (m_stat, m_routine, overall) == (40.0, 90.0, 60.0)
+    assert median_of_medians == pytest.approx(65.0)
     assert median_of_medians != overall
+
+
+def test_stage_medians_do_not_add_up_but_means_do():
+    """Why bottleneck decomposition uses means/sums of stages, never medians."""
+    stage_a, stage_b = [10, 20, 90], [90, 20, 10]  # three complete paths, stage by stage
+    totals = [a + b for a, b in zip(stage_a, stage_b, strict=True)]  # [100, 40, 100]
+    med_a, _ = _quantiles(stage_a)
+    med_b, _ = _quantiles(stage_b)
+    med_total, _ = _quantiles(totals)
+    assert med_a + med_b == 40.0 and med_total == 100.0
+    assert med_a + med_b != med_total
+    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    assert mean(stage_a) + mean(stage_b) == pytest.approx(mean(totals))

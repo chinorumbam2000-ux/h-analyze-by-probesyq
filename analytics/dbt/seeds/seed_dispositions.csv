@@ -1,0 +1,10 @@
+disposition_key,display_label,disposition_group,sort_order
+ADMITTED,Admitted,Admitted,1
+HOME,Home,Discharged,2
+TRANSFER,Transfer,Transferred,3
+LEFT WITHOUT BEING SEEN,Left without being seen,Left before completion,4
+LEFT AGAINST MEDICAL ADVICE,Left against medical advice,Left before completion,5
+ELOPED,Eloped,Left before completion,6
+EXPIRED,Expired,Expired,7
+OTHER,Other,Other,8
+NOT_RECORDED,Not recorded,Not recorded,9

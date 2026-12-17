@@ -27,16 +27,13 @@ models:
         description: "Source edstays.outtime: end of the ED stay (canonical ED_DEPARTED)."
         data_tests: [not_null]
       - name: arrival_transport
+        description: Permitted values are governed by seed_arrival_modes (dim_arrival_mode).
         data_tests:
-          - accepted_values:
-              arguments:
-                values: ['WALK IN', 'AMBULANCE', 'UNKNOWN', 'OTHER', 'HELICOPTER']
+          - relationships: {arguments: {to: ref('seed_arrival_modes'), field: arrival_mode_key}}
       - name: disposition
+        description: Permitted values are governed by seed_dispositions (dim_disposition).
         data_tests:
-          - accepted_values:
-              arguments:
-                values: ['HOME', 'ADMITTED', 'TRANSFER', 'LEFT WITHOUT BEING SEEN', 'OTHER',
-                         'LEFT AGAINST MEDICAL ADVICE', 'ELOPED', 'EXPIRED']
+          - relationships: {arguments: {to: ref('seed_dispositions'), field: disposition_key}}
       - name: is_outtime_before_intime
         description: Quality flag. Row kept; the TAT fact marks it negative_duration.
 
@@ -54,9 +51,34 @@ models:
                 to: ref('stg_mimic_ed__edstays')
                 field: stay_id
       - name: acuity
-        description: Emergency Severity Index style acuity 1 (highest) to 5. NULL = not recorded.
+        description: >
+          Emergency Severity Index acuity, 1 (highest priority) to 5. NULL = not recorded.
+          Permitted values are governed by seed_acuity_levels (dim_acuity).
         data_tests:
-          - accepted_values:
-              arguments:
-                values: [1, 2, 3, 4, 5]
-                quote: false
+          - relationships: {arguments: {to: ref('seed_acuity_levels'), field: acuity_level}}
+
+  - name: stg_mimic_ed__pyxis
+    description: >
+      Pyxis medication records, typed. Only identifiers and charttime are staged: medication
+      name and GSN code are not needed for a timing milestone (minimisation). charttime is a
+      charting time in a dispensing system, described by MIMIC as the closest approximation
+      to administration; it is never labelled "administration" in H-Analyze (ADR-003).
+    meta:
+      grain: one row per pyxis source row (stay_id, med_rn, gsn_rn)
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [stay_id, med_rn, gsn_rn]
+    columns:
+      - name: pyxis_row_key
+        description: Surrogate key of (stay_id, med_rn, gsn_rn).
+        data_tests: [unique, not_null]
+      - name: stay_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('stg_mimic_ed__edstays'), field: stay_id}}
+      - name: charttime_ts
+        description: "Source pyxis.charttime (canonical ED_PYXIS_MED_CHARTED when inside the stay)."
+      - name: med_rn
+        description: Row number grouping the dispensations of one medication within the stay.
+        data_tests: [not_null]

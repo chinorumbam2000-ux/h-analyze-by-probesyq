@@ -1,0 +1,7 @@
+population_code,workflow_type,display_name,membership_rule
+ALL_ED_STAYS,ED_VISIT,All ED stays,Every edstays row
+ED_STAYS_ADMITTED_WITH_LINKED_ADMISSION,ED_VISIT,Admitted ED stays,"disposition = 'ADMITTED' and edstays.hadm_id exists in admissions. Stays with a hadm_id but another disposition (mostly observation admissions discharged home) are outside this population and flagged."
+ED_STAYS_WITH_ATTRIBUTED_LAB,ED_VISIT,ED stays with an attributed lab specimen,At least one specimen attributed to the stay by the ED time-window rule
+ED_STAYS_WITH_IN_WINDOW_PYXIS_CHART,ED_VISIT,ED stays with a Pyxis medication record during the stay,At least one pyxis row charted inside [intime] to [outtime]
+ALL_LAB_SPECIMENS,LAB_SPECIMEN,All lab specimens,Every distinct specimen_id in labevents
+ALL_LAB_RESULTS,LAB_RESULT,All lab results,Every labevents row

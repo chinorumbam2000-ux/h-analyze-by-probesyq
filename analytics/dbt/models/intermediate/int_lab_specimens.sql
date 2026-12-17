@@ -28,6 +28,7 @@ specimens as (
         min(results.charttime_ts)                          as collection_ts,
         count(*)                                           as n_result_rows,
         count(*) filter (where results.is_storetime_missing)         as n_results_missing_storetime,
+        count(*) filter (where not results.is_storetime_missing)     as n_results_with_storetime,
         count(*) filter (where results.is_duplicate_specimen_item)   as n_duplicate_specimen_item_rows
     from results
     left join items
@@ -38,9 +39,17 @@ specimens as (
 select
     specimens.*,
     category_rules.reason_code                             as scope_exclusion_reason,
+    -- Partial-results rule (ADR-006): complete = every result row has storetime;
+    -- partial = some do, some do not; none = no result row has storetime.
+    case
+        when specimens.n_results_missing_storetime = 0 then 'complete'
+        when specimens.n_results_with_storetime = 0 then 'none'
+        else 'partial'
+    end                                                    as result_completeness_status,
     specimens.n_results_missing_storetime > 0
         and specimens.n_results_missing_storetime < specimens.n_result_rows
                                                            as has_partial_missing_storetime,
+    coalesce(specimens.lab_priority, 'NOT_RECORDED')       as lab_priority_key,
     specimens.n_duplicate_specimen_item_rows > 0           as has_duplicate_specimen_item
 from specimens
 left join category_rules

@@ -1,15 +1,24 @@
--- Grain: one row per workflow x ACTIVE TAT definition (every workflow in the population
--- gets a row, eligible or not: rows are never silently dropped).
+-- Grain: one row per workflow x ACTIVE TAT definition, for every workflow in the
+-- definition's population (eligible or not: rows in the population are never dropped).
+--
+-- THE single interval engine (ADR-006). Every duration in every fact
+-- (fct_turnaround_times, fct_ed_visits, fct_lab_specimens, fct_lab_results,
+-- fct_workflow_stage_durations) is read from this model; no fact recomputes a TAT.
 --
 -- Driven by configuration:
---   seed_tat_definitions  -> population (workflow_type), start/end events, first/last
---                            selection, review threshold
+--   seed_tat_definitions  -> population, start/end events, first/last selection,
+--                            requires_complete_event_set, flag_zero_duration, threshold
+--   int_workflow_populations -> which workflows each population contains
 --   seed_dq_reason_codes  -> controlled reason vocabulary and precedence; the primary
 --                            exclusion_reason is the applicable reason with the lowest
 --                            precedence, and all applicable reasons are kept as a list.
 with definitions as (
     select * from {{ ref('seed_tat_definitions') }}
     where is_active
+),
+
+populations as (
+    select * from {{ ref('int_workflow_populations') }}
 ),
 
 workflows as (
@@ -29,14 +38,21 @@ population as (
     select
         workflows.*,
         definitions.tat_definition_code,
+        definitions.population_code,
         definitions.start_event,
         definitions.start_selection,
         definitions.end_event,
         definitions.end_selection,
+        definitions.requires_complete_event_set,
+        definitions.flag_zero_duration,
         definitions.review_threshold_minutes
-    from workflows
-    inner join definitions
-        on workflows.workflow_type = definitions.workflow_type
+    from definitions
+    inner join populations
+        on definitions.population_code = populations.population_code
+        and definitions.workflow_type = populations.workflow_type
+    inner join workflows
+        on populations.workflow_type = workflows.workflow_type
+        and populations.workflow_id = workflows.workflow_id
 ),
 
 timed as (
@@ -81,6 +97,9 @@ applicable_reasons as (
         on (reason_codes.reason_code = measured.scope_exclusion_reason)
         or (reason_codes.reason_code = 'missing_start_timestamp' and measured.start_ts is null)
         or (reason_codes.reason_code = 'missing_end_timestamp' and measured.end_ts is null)
+        or (reason_codes.reason_code = 'incomplete_result_set'
+            and measured.requires_complete_event_set
+            and measured.result_completeness_status = 'partial')
         or (reason_codes.reason_code = 'negative_duration' and measured.tat_minutes < 0)
 ),
 
@@ -102,6 +121,9 @@ select
     primary_reason.exclusion_reason is null                as is_tat_eligible,
     primary_reason.exclusion_reason is null
         and measured.tat_minutes = 0                       as is_zero_duration,
+    primary_reason.exclusion_reason is null
+        and measured.tat_minutes = 0
+        and measured.flag_zero_duration                    as is_zero_duration_flagged,
     primary_reason.exclusion_reason is null
         and measured.tat_minutes > measured.review_threshold_minutes
                                                            as exceeds_review_threshold

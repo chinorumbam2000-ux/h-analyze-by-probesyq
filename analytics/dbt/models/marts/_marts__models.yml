@@ -1,13 +1,127 @@
 version: 2
 
+# Core (dimensions + facts) and ops marts. Rules that apply everywhere here:
+# - Medians and P90 are computed at query time from eligible detail rows; no stored
+#   percentile columns (assert_no_precomputed_percentiles, tests/test_no_preaggregation.py).
+# - No calendar derivations of MIMIC's shifted dates (assert_no_calendar_derivations_in_marts).
+# - Every row carries data_tier (open_demo | synthetic_fixture) for disclosure rules.
+
 models:
+  # ===================================================================== DIMENSIONS
+  - name: dim_time_of_day
+    description: >
+      Hour of day (0-23) with its configured shift and day-part. The only time dimension:
+      no date, weekday, week, month, quarter, season or year exists (ADR-002). Shift
+      boundaries are an analytical convention (seed_shifts), not BIDMC staffing.
+    meta: {grain: one row per hour_of_day, layer: core}
+    columns:
+      - name: hour_of_day
+        description: Clock hour 0-23 of a shifted timestamp. Clock time survives MIMIC's date shift.
+        data_tests:
+          - unique
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 23}}
+      - name: hour_label
+        data_tests: [not_null]
+      - name: shift_code
+        description: Configured shift (DAY / EVENING / NIGHT). Every hour maps to exactly one.
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_shifts'), field: shift_code}}
+      - name: day_part_code
+        description: OVERNIGHT / MORNING / AFTERNOON / EVENING. Every hour maps to exactly one.
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_day_parts'), field: day_part_code}}
+
+  - name: dim_acuity
+    description: >
+      ESI acuity at triage (1 = highest priority, 5 = lowest), plus NOT_RECORDED for a
+      missing acuity. Derived from seed_acuity_levels; staged acuity values are tested
+      against it.
+    meta: {grain: one row per acuity_key, layer: core}
+    columns:
+      - name: acuity_key
+        data_tests: [unique, not_null]
+      - name: acuity_label
+        data_tests: [not_null]
+
+  - name: dim_lab_priority
+    description: Lab order priority as recorded (STAT, ROUTINE) plus NOT_RECORDED.
+    meta: {grain: one row per lab_priority_key, layer: core}
+    columns:
+      - name: lab_priority_key
+        data_tests: [unique, not_null]
+
+  - name: dim_disposition
+    description: ED disposition as recorded, with a reporting group, plus NOT_RECORDED.
+    meta: {grain: one row per disposition_key, layer: core}
+    columns:
+      - name: disposition_key
+        data_tests: [unique, not_null]
+      - name: disposition_group
+        data_tests: [not_null]
+
+  - name: dim_arrival_mode
+    description: ED arrival transport as recorded, with a reporting group, plus NOT_RECORDED.
+    meta: {grain: one row per arrival_mode_key, layer: core}
+    columns:
+      - name: arrival_mode_key
+        data_tests: [unique, not_null]
+      - name: arrival_mode_group
+        data_tests: [not_null]
+
+  - name: dim_care_unit
+    description: >
+      Hospital care units named in transfers (ADT physical location), plus UNATTRIBUTED,
+      AMBIGUOUS and UNNAMED members so every specimen has a key. Not the same thing as
+      ED attribution, which uses the ED module's stay window (ADR-006).
+    meta: {grain: one row per care_unit_key, layer: core}
+    columns:
+      - name: care_unit_key
+        data_tests: [unique, not_null]
+      - name: care_unit_name
+        data_tests: [unique, not_null]
+
+  - name: dim_lab_test
+    description: Lab items from d_labitems with category, fluid and the point-of-care-like scope rule.
+    meta: {grain: one row per itemid, layer: core}
+    columns:
+      - name: itemid
+        data_tests: [unique, not_null]
+      - name: lab_category
+        data_tests: [not_null]
+
+  - name: dim_tat_definition
+    description: >
+      Every TAT definition with population, events, eligibility rule, support status and
+      known limitation, so any metric can show what it measures and what it does not.
+    meta: {grain: one row per tat_definition_code, layer: core}
+    columns:
+      - name: tat_definition_code
+        data_tests: [unique, not_null]
+      - name: population_label
+        data_tests: [not_null]
+
+  - name: dim_workflow_stage
+    description: Ordered stages of each source-supported pathway; each stage is a TAT definition.
+    meta: {grain: one row per stage_code, layer: core}
+    columns:
+      - name: stage_code
+        data_tests: [unique, not_null]
+      - name: tat_definition_code
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_tat_definition'), field: tat_definition_code}}
+
+  # ===================================================================== FACTS
   - name: fct_turnaround_times
     description: >
-      Main TAT fact: one row per workflow instance x active TAT definition, eligible or
-      not. Use only rows with is_tat_eligible = true for TAT statistics; compute median
-      and P90 at query time with quantile_cont over those rows (docs/metrics.md).
-      start_ts_shifted / end_ts_shifted are on a per-patient shifted calendar: never use
-      them for dates, weekdays, months or trends (ADR-002).
+      Main TAT fact, read from the single interval engine: one row per in-population
+      workflow x active TAT definition, eligible or not. Use only is_tat_eligible rows for
+      TAT statistics; compute median and P90 at query time with quantile_cont over those
+      rows (docs/metrics.md). start_ts_shifted / end_ts_shifted are on a per-patient
+      shifted calendar: never use them for dates, weekdays, months or trends (ADR-002).
+      Target columns come from seed_tat_targets; demo targets must be labelled "Demo target".
     meta:
       grain: one row per workflow_type x workflow_id x tat_definition_code
       layer: core
@@ -22,10 +136,14 @@ models:
       - name: tat_definition_code
         data_tests:
           - not_null
-          - relationships: {arguments: {to: ref('seed_tat_definitions'), field: tat_definition_code}}
+          - relationships: {arguments: {to: ref('dim_tat_definition'), field: tat_definition_code}}
+      - name: population_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('seed_tat_populations'), field: population_code}}
       - name: workflow_type
         data_tests:
-          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN']}}
+          - accepted_values: {arguments: {values: ['ED_VISIT', 'LAB_SPECIMEN', 'LAB_RESULT']}}
       - name: tat_minutes
         description: End minus start in decimal minutes. NULL when an event is missing.
       - name: is_tat_eligible
@@ -39,11 +157,176 @@ models:
           Hour (0-23) of the start event. Valid because MIMIC shifts dates by whole days,
           preserving clock time (inference confirmed empirically in Phase 1; ADR-002).
         data_tests:
-          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 23}}
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+      - name: acuity_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_acuity'), field: acuity_key}}
+      - name: disposition_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_disposition'), field: disposition_key}}
+      - name: arrival_mode_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_arrival_mode'), field: arrival_mode_key}}
+      - name: lab_priority_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_lab_priority'), field: lab_priority_key}}
+      - name: itemid
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_lab_test'), field: itemid}}
+      - name: care_unit_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_care_unit'), field: care_unit_key}}
+      - name: target_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_tat_targets'), field: target_code}}
+      - name: target_type
+        description: demo_target (illustrative; label "Demo target") or cited_standard.
+        data_tests:
+          - accepted_values: {arguments: {values: ['demo_target', 'cited_standard']}}
+      - name: target_band
+        description: >
+          within_target (at or below the amber point), approaching_target (amber point to
+          threshold), outside_target (above threshold). NULL when not eligible or no target.
+          Colour is never the only indicator: the band name is always shown (docs/dashboard-requirements.md).
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['within_target', 'approaching_target', 'outside_target']}
       - name: data_tier
         data_tests:
+          - not_null
           - accepted_values: {arguments: {values: ['open_demo', 'synthetic_fixture']}}
 
+  - name: fct_ed_visits
+    description: >
+      One row per ED stay (every staged stay). Visit dimensions, admission linkage,
+      first-lab and Pyxis counts, quality flags, and one column group per ED TAT
+      definition pivoted from the interval engine: <prefix>_minutes (eligible only),
+      <prefix>_outcome (eligible | excluded | not_in_population), <prefix>_exclusion_reason.
+    meta: {grain: one row per stay_id, layer: core}
+    columns:
+      - name: stay_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships: {arguments: {to: ref('stg_mimic_ed__edstays'), field: stay_id}}
+      - name: acuity_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_acuity'), field: acuity_key}}
+      - name: disposition_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_disposition'), field: disposition_key}}
+      - name: arrival_mode_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_arrival_mode'), field: arrival_mode_key}}
+      - name: arrival_hour_of_day
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+      - name: departure_hour_of_day
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+      - name: ed_los_outcome
+        data_tests:
+          - accepted_values: {arguments: {values: ['eligible', 'excluded', 'not_in_population']}}
+      - name: arrival_to_admission_outcome
+        data_tests:
+          - accepted_values: {arguments: {values: ['eligible', 'excluded', 'not_in_population']}}
+      - name: data_tier
+        data_tests: [not_null]
+
+  - name: fct_lab_specimens
+    description: >
+      One row per lab specimen (every specimen). Attributes, result completeness
+      (complete | partial | none), ED and care-unit attribution, and specimen TAT
+      definitions pivoted from the interval engine.
+    meta: {grain: one row per specimen_id, layer: core}
+    columns:
+      - name: specimen_id
+        data_tests: [unique, not_null]
+      - name: lab_priority_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_lab_priority'), field: lab_priority_key}}
+      - name: care_unit_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_care_unit'), field: care_unit_key}}
+      - name: result_completeness_status
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['complete', 'partial', 'none']}}
+      - name: collection_hour_of_day
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+      - name: ed_stay_id
+        data_tests:
+          - relationships: {arguments: {to: ref('fct_ed_visits'), field: stay_id}}
+      - name: collect_to_last_result_outcome
+        data_tests:
+          - accepted_values: {arguments: {values: ['eligible', 'excluded', 'not_in_population']}}
+
+  - name: fct_lab_results
+    description: >
+      One row per lab result row (every staged row): per-test result-availability timing.
+      Carries no result values, units, reference ranges, abnormal flags or comments.
+    meta: {grain: one row per labevent_id, layer: core}
+    columns:
+      - name: labevent_id
+        data_tests: [unique, not_null]
+      - name: specimen_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('fct_lab_specimens'), field: specimen_id}}
+      - name: itemid
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_lab_test'), field: itemid}}
+      - name: lab_priority_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_lab_priority'), field: lab_priority_key}}
+      - name: care_unit_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_care_unit'), field: care_unit_key}}
+      - name: collection_hour_of_day
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+
+  - name: fct_workflow_stage_durations
+    description: >
+      One row per pathway workflow x stage. Stages are source-supported TAT definitions
+      that add up exactly to the pathway total on complete paths. Use SUM / MEAN of
+      stage_minutes over is_complete_path rows for additive bottleneck decomposition.
+      Medians and percentiles of stages do NOT add up to the median of the total.
+    meta: {grain: one row per workflow_type x workflow_id x stage_code, layer: core}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [workflow_type, workflow_id, stage_code]
+    columns:
+      - name: stage_duration_key
+        data_tests: [unique, not_null]
+      - name: stage_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_workflow_stage'), field: stage_code}}
+      - name: is_tat_eligible
+        data_tests: [not_null]
+      - name: is_complete_path
+        data_tests: [not_null]
+      - name: exclusion_reason
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}
+      - name: path_start_hour_of_day
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_time_of_day'), field: hour_of_day}}
+
+  # ===================================================================== OPS
   - name: ops_source_reconciliation
     description: Source -> staging row accounting per source table.
     meta: {grain: one row per source table, layer: ops}
@@ -56,10 +339,67 @@ models:
 
   - name: ops_tat_reconciliation
     description: >
-      Population accounting per TAT definition: input rows, eligible rows, excluded rows
-      by reason, shares and exclusion rate.
+      Population accounting per TAT definition: workflows of the type, in-population
+      rows, out-of-population rows, eligible rows, excluded rows by reason, shares and
+      exclusion rate.
     meta: {grain: one row per tat_definition_code x outcome x exclusion_reason, layer: ops}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [tat_definition_code, outcome, exclusion_reason]
+
+  - name: ops_tat_population_funnel
+    description: >
+      Source -> staging -> workflows -> population -> excluded / eligible, per TAT
+      definition, as ordered steps for funnel and waterfall visuals.
+    meta: {grain: one row per tat_definition_code x step_code, layer: ops}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [tat_definition_code, step_code]
+    columns:
+      - name: step_order
+        data_tests: [not_null]
+      - name: row_count
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: 0}}
+
+  - name: ops_data_quality_flags
+    description: >
+      Every exclusion reason, attribution outcome and quality flag with flagged and base
+      counts per scope, zero counts included. Reports problems; removes nothing.
+    meta: {grain: one row per reason_code x scope_type x scope_code, layer: ops}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [reason_code, scope_type, scope_code]
+    columns:
+      - name: reason_code
+        data_tests:
+          - relationships: {arguments: {to: ref('seed_dq_reason_codes'), field: reason_code}}
+      - name: flagged_rows
+        data_tests: [not_null]
+
+  - name: mart_pipeline_status
+    description: >
+      Pipeline run status per relation: layer, row count, input rows (sum of direct
+      parents), eligible / excluded rows and exclusion rate where a relation carries
+      is_tat_eligible, build status, test outcome counts, data tier. Built after the main
+      build by `h-analyze build`. pipeline_run_completed_at is the run's completion time,
+      not source freshness (demo sources are static, versioned files).
+    meta: {grain: one row per relation (source, seed, model) of the main build, layer: ops}
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "row_count >= 0"}
+    columns:
+      - name: node_unique_id
+        data_tests: [unique, not_null]
+      - name: layer
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['raw', 'config', 'staging', 'intermediate', 'core', 'ops']}
+      - name: n_tests_failed
+        description: Failing tests of the main build. Always 0 when the build succeeded.
+        data_tests:
+          - accepted_values: {arguments: {values: [0], quote: false}}

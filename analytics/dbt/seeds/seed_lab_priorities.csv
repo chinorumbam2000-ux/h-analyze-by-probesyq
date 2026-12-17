@@ -1,0 +1,4 @@
+lab_priority_key,source_value,display_label,sort_order,description
+STAT,STAT,STAT,1,labevents.priority = STAT
+ROUTINE,ROUTINE,Routine,2,labevents.priority = ROUTINE
+NOT_RECORDED,,Not recorded,9,"labevents.priority is NULL. In the demo this is exactly the Blood Gas (point-of-care-like) rows."

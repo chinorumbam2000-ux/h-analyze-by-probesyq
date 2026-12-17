@@ -5,7 +5,8 @@
     uv run h-analyze build               # download + verify + raw load + dbt build (demo)
     uv run h-analyze build --target fixtures   # same pipeline on synthetic fixtures
     uv run h-analyze dbt --target demo -- test --select staging
-    uv run h-analyze reconcile           # row reconciliation report from the warehouse
+    uv run h-analyze reconcile           # source -> staging -> workflows -> facts trace
+    uv run h-analyze docs                # generate dbt docs locally (not deployed)
     uv run h-analyze check-leaks         # repository data-leak guard
 """
 
@@ -18,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from h_analyze import acquire, leakguard, warehouse
+from h_analyze import acquire, leakguard, pipeline_status, warehouse
 from h_analyze.manifest import load_manifest, open_datasets
 from h_analyze.paths import DBT_PROJECT_DIR, warehouse_path
 
@@ -77,16 +78,28 @@ def cmd_build(ns: argparse.Namespace) -> int:
     if ns.target == "demo" and not ns.skip_download:
         cmd_download(argparse.Namespace(dataset=None, force=False))
     cmd_load(ns)
-    for step in (["deps"], ["build"]):
+    status_model = pipeline_status.STATUS_MODEL
+    for step in (["deps"], ["build", "--exclude", status_model]):
         rc = run_dbt(ns.target, step)
         if rc != 0:
             return rc
+    n_results, n_relations = pipeline_status.collect(warehouse_path(ns.target))
+    print(f"Collected pipeline status: {n_results} node results, {n_relations} relations.")
+    rc = run_dbt(ns.target, ["build", "--select", status_model])
+    if rc != 0:
+        return rc
     return cmd_reconcile(ns)
 
 
 def cmd_dbt(ns: argparse.Namespace) -> int:
     args = ns.dbt_args[1:] if ns.dbt_args[:1] == ["--"] else ns.dbt_args
     return run_dbt(ns.target, args or ["debug"])
+
+
+def _print_rows(con, title: str, sql: str, fmt) -> None:
+    print(f"\n{title}")
+    for row in con.execute(sql).fetchall():
+        print("  " + fmt(row))
 
 
 def cmd_reconcile(ns: argparse.Namespace) -> int:
@@ -97,24 +110,69 @@ def cmd_reconcile(ns: argparse.Namespace) -> int:
         raise SystemExit(f"No warehouse at {db}. Run `h-analyze build --target {ns.target}`.")
     con = duckdb.connect(str(db), read_only=True)
     try:
-        print("\nSource -> staging reconciliation")
-        for row in con.execute(
+        _print_rows(
+            con, "1. Source -> staging (every raw row reaches staging)",
             "select source_table, raw_rows, staged_rows, rows_lost, quality_flagged_rows "
-            "from main_ops.ops_source_reconciliation order by source_table"
-        ).fetchall():
-            print(f"  {row[0]:<28} raw={row[1]:>8} staged={row[2]:>8} lost={row[3]} "
-                  f"flagged={row[4]}")
-        print("\nTAT population reconciliation (population = eligible + excluded)")
-        for row in con.execute(
+            "from main_ops.ops_source_reconciliation order by source_table",
+            lambda r: f"{r[0]:<24} raw={r[1]:>8} staged={r[2]:>8} lost={r[3]} flagged={r[4]}",
+        )
+        rows = con.execute(
+            "select tat_definition_code, "
+            "max(row_count) filter (where step_code = 'source_rows'), "
+            "max(row_count) filter (where step_code = 'staged_rows'), "
+            "max(row_count) filter (where step_code = 'workflow_instances'), "
+            "max(row_count) filter (where step_code = 'out_of_population'), "
+            "max(row_count) filter (where step_code = 'in_population'), "
+            "max(row_count) filter (where step_code = 'excluded'), "
+            "max(row_count) filter (where step_code = 'eligible') "
+            "from main_ops.ops_tat_population_funnel group by 1 order by 1"
+        ).fetchall()
+        print("\n2. Funnel per TAT definition "
+              "(source rows -> staged -> workflows -> population -> excluded / eligible)")
+        print(f"  {'definition':<36} {'source':>7} {'staged':>7} {'wflows':>7} "
+              f"{'out_pop':>7} {'in_pop':>7} {'excl':>7} {'elig':>7}")
+        for r in rows:
+            print(f"  {r[0]:<36} " + " ".join(f"{v:>7}" for v in r[1:]))
+        _print_rows(
+            con, "3. Exclusions by reason (population = eligible + excluded)",
             "select tat_definition_code, outcome, exclusion_reason, row_count, "
             "round(100 * share_of_population, 2) "
-            "from main_ops.ops_tat_reconciliation order by 1, 2, 3 nulls first"
-        ).fetchall():
-            reason = row[2] or ""
-            print(f"  {row[0]:<30} {row[1]:<10} {reason:<26} {row[3]:>8} ({row[4]}%)")
+            "from main_ops.ops_tat_reconciliation order by 1, 2, 3 nulls first",
+            lambda r: f"{r[0]:<36} {r[1]:<9} {(r[2] or ''):<24} {r[3]:>8} ({r[4]}%)",
+        )
+        _print_rows(
+            con, "4. Fact grain checks (every entity reaches its fact)",
+            "select 'fct_ed_visits', (select count(*) from main_core.fct_ed_visits), "
+            "(select count(*) from main_staging.stg_mimic_ed__edstays) union all "
+            "select 'fct_lab_specimens', (select count(*) from main_core.fct_lab_specimens), "
+            "(select count(distinct specimen_id) from main_staging.stg_mimic_hosp__labevents) "
+            "union all select 'fct_lab_results', "
+            "(select count(*) from main_core.fct_lab_results), "
+            "(select count(*) from main_staging.stg_mimic_hosp__labevents)",
+            lambda r: f"{r[0]:<24} fact={r[1]:>8} expected={r[2]:>8} "
+                      f"{'OK' if r[1] == r[2] else 'MISMATCH'}",
+        )
+        _print_rows(
+            con, "5. Data-quality flags (flagged / base; nothing removed)",
+            "select reason_code, scope_code, flagged_rows, base_rows "
+            "from main_ops.ops_data_quality_flags where reason_kind in "
+            "('quality_flag', 'attribution') order by 1, 2",
+            lambda r: f"{r[0]:<34} {r[1]:<36} {r[2]:>7} / {r[3]}",
+        )
     finally:
         con.close()
     return 0
+
+
+def cmd_docs(ns: argparse.Namespace) -> int:
+    """Generate dbt docs (catalog + static page) locally under analytics/dbt/target."""
+    if not warehouse_path(ns.target).exists():
+        raise SystemExit(f"Build the warehouse first: `h-analyze build --target {ns.target}`.")
+    rc = run_dbt(ns.target, ["docs", "generate", "--static"])
+    if rc == 0:
+        print(f"Docs written to {DBT_PROJECT_DIR / 'target'} (index.html, static_index.html). "
+              "Not deployed: open locally or run `h-analyze dbt -- docs serve`.")
+    return rc
 
 
 def cmd_check_leaks(_: argparse.Namespace) -> int:
@@ -151,6 +209,10 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("reconcile", help="print the row reconciliation report")
     r.add_argument("--target", choices=targets, default="demo")
     r.set_defaults(func=cmd_reconcile)
+
+    dc = sub.add_parser("docs", help="generate dbt docs locally (never deployed)")
+    dc.add_argument("--target", choices=targets, default="demo")
+    dc.set_defaults(func=cmd_docs)
 
     sub.add_parser("check-leaks", help="repository data-leak guard").set_defaults(
         func=cmd_check_leaks)

@@ -44,6 +44,10 @@ datasets:
         sha256: "086dadcb49adc5f24bdda0e342ec9cf0fbcb2e9595516c5c101d408434e1e09b"
         role: table
         table: triage
+      - path: "ed/pyxis.csv.gz"
+        sha256: "9019853bc68c0467ee26d3dcedf4d3dcbaa7a01ffb2f819adb99b2072fa84ec0"
+        role: table
+        table: pyxis
 
   mimic_iv_demo:
     title: "MIMIC-IV Clinical Database Demo"

@@ -1,0 +1,7 @@
+arrival_mode_key,display_label,arrival_mode_group,sort_order
+WALK IN,Walk-in,Walk-in,1
+AMBULANCE,Ambulance,EMS,2
+HELICOPTER,Helicopter,EMS,3
+OTHER,Other,Other or unknown,4
+UNKNOWN,Unknown,Other or unknown,5
+NOT_RECORDED,Not recorded,Other or unknown,9
