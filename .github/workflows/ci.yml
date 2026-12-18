@@ -12,6 +12,9 @@ name: CI
 #                Downloads retry transient network errors a bounded number of times. A
 #                persistent PhysioNet outage fails with exit code 3 and an "Upstream download
 #                failed" annotation, so it is not mistaken for an application failure.
+#  - frontend:   the React dashboard (web/): locked install, typecheck, unit tests, build.
+#                It needs no data; the deployed site is built by pages.yml, which runs only
+#                after this workflow succeeds on main (ADR-009).
 
 on:
   push:
@@ -73,7 +76,7 @@ jobs:
   open-demo:
     name: open MIMIC demo build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     needs: foundation
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +87,7 @@ jobs:
         run: uv sync --locked
       - name: Download open demo files + verify checksums + build + reconcile
         run: uv run h-analyze build --target demo
-      - name: Demo tests (reconciliation, governed engine values, public export)
+      - name: Demo tests (reconciliation, governed engine values, disclosure audit of the public export)
         run: uv run pytest -q -m demo
       - name: Registry validated against the demo warehouse
         run: uv run h-analyze metrics validate --target demo
@@ -109,8 +112,10 @@ jobs:
           test "$rc" -eq 2
           grep -q calendar_analysis_unavailable rejection.json
           rm rejection.json
-      - name: Public dashboard snapshot export (check only; not uploaded or deployed)
-        run: uv run h-analyze export-dashboard --target demo
+      - name: Public dashboard snapshot export + independent public-safety scan (not uploaded here)
+        run: |
+          uv run h-analyze export-dashboard --target demo
+          uv run h-analyze scan-public generated/dashboard --target demo --require-ids
       - name: dbt docs generate (build check only; not uploaded or deployed)
         run: uv run h-analyze docs --target demo
       - name: Confirm downloaded data is not tracked by git
@@ -118,3 +123,26 @@ jobs:
           test -z "$(git ls-files data/raw warehouse generated | grep -v README.md)"
           test -z "$(git status --porcelain --untracked-files=all | grep -v '^??' || true)"
           uv run h-analyze check-leaks
+
+  frontend:
+    name: frontend (dashboard)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (locked)
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc -b
+      - name: Unit tests (presentation, filters, provider, components)
+        run: npx vitest run
+      - name: Production build (no data needed; the snapshot is added by pages.yml)
+        run: npx vite build

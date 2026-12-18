@@ -3,19 +3,35 @@
 **Healthcare Analytics Engineering & Decision Intelligence**
 
 [![CI](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq/actions/workflows/ci.yml/badge.svg)](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq/actions/workflows/ci.yml)
+[![Pages](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq/actions/workflows/pages.yml/badge.svg)](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq/actions/workflows/pages.yml)
 
-H-Analyze turns healthcare operational data into **tested analytical models and governed metrics**, through a reproducible analytics-engineering pipeline. Later phases build interactive decision-support dashboards and evidence-grounded AI analysis on top. The flagship use case is **turnaround-time (TAT) analytics** for emergency department and laboratory workflows, built on real de-identified clinical data from MIMIC.
+## Try H-Analyze Live
 
-> **Current phase: 4, governed analytics layer.** Built and passing:
+**[chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)** is free, needs no login and opens straight on the dashboard.
+
+Explore healthcare turnaround-time analytics built from a tested dbt/DuckDB pipeline using real open MIMIC demo data:
+
+- **Executive Overview:** ED length of stay, lab first-result time and demo-target status at a glance.
+- **ED Flow:** length of stay by acuity, arrival mode and disposition, distribution, spread and milestones.
+- **Laboratory Performance:** STAT vs routine, care units, tests, collection hour, distribution and spread.
+- **Workflow Bottlenecks:** where measurable time accumulates. Stage means add up; medians do not.
+- **Data Quality & Pipeline:** lineage, source reconciliation, exclusion accounting and the three real data-quality findings.
+
+The tier is shown on every page: **Open MIMIC demo · Illustrative sample**. It is an interactive analytical dashboard: a static recruiter demo backed by reproducible governed analytics. It is not a clinical system and gives no clinical advice. Its technical-proof panel lists the build's own test and pipeline counts.
+
+H-Analyze transforms healthcare operational data through tested analytical models and governed metrics into interactive dashboards and evidence-grounded decision support. The flagship use case is **turnaround-time (TAT) analytics** for emergency department and laboratory workflows, built on real de-identified clinical data from MIMIC.
+
+> **Current phase: 5, public recruiter dashboard.** Built and passing:
 >
 > - the data pipeline and event model;
 > - one TAT interval engine, with 9 definitions;
-> - dimensions, ED, lab and stage facts, demo targets, data-quality flags, the reconciliation funnel and a pipeline-status mart;
-> - a **machine-readable metric registry** and a **controlled query engine** that serves governed results (no SQL accepted), with disclosure control, tier labels and target status;
-> - five **dashboard data products** and a public static JSON snapshot export;
-> - CI.
+> - ED, lab and stage facts, demo targets and data-quality flags;
+> - a governed metric registry and a controlled query engine (no SQL accepted);
+> - **complementary disclosure control** with an exact audit ([ADR-008](docs/adr/ADR-008-public-disclosure-control.md));
+> - five dashboard data products with pre-computed, audited filter slices;
+> - the **React dashboard**, rebuilt from source and deployed by CI to GitHub Pages ([ADR-009](docs/adr/ADR-009-static-dashboard-delivery.md)).
 >
-> There is **no live dashboard yet**: the dashboard is Phase 5 and the AI assistant Phase 6. A public, no-login recruiter demo is a permanent requirement of the project ([blueprint §15.1](docs/master-blueprint.md)).
+> The evidence-grounded AI assistant ("Ask H-Analyze") is Phase 6 and is not built yet.
 
 ## What the model does
 
@@ -25,7 +41,8 @@ open MIMIC demo files ──► checksum-verified download ──► DuckDB raw 
    ──► shared event model (ED + lab specimen + lab result) ──► ONE config-driven TAT engine
    ──► dimensions + facts (TAT, ED visits, lab specimens, lab results, workflow stages)
    ──► ops marts (reconciliation funnel, DQ flags, pipeline status) ──► tests + docs
-   ──► governed metric registry ──► controlled query engine ──► data products ──► public JSON snapshot
+   ──► governed metric registry ──► controlled query engine ──► data products
+   ──► disclosure-audited public snapshot ──► React dashboard (GitHub Pages)
 ```
 
 - **Reproducible from source.** One command downloads the open demos from PhysioNet, checks them against pinned SHA-256 values, rebuilds DuckDB from scratch and runs every model and test.
@@ -42,7 +59,8 @@ open MIMIC demo files ──► checksum-verified download ──► DuckDB raw 
   - TAT definitions, populations and the source-to-canonical event map;
   - workflow pathways and stages, and demo targets;
   - reason codes, scope rules and dimension domains.
-- **Tested.** On the demo, `dbt build` runs 343 nodes: models, seeds, generic, singular and unit tests. Pytest (339 tests) covers the pipeline and the analytics layer end to end on synthetic fixtures, with exact expected durations, medians, P90s, target statuses, rejections, injection attempts and small-cell suppression. CI runs on Linux and Windows with no secrets.
+- **Small groups stay private.** Public cells counting 1–10 records are withheld. Further cells are withheld until no withheld count can be recovered from totals, other views or filtered slices, and an exact linear-algebra audit proves it ([ADR-008](docs/adr/ADR-008-public-disclosure-control.md)). An independent scan of the built site rejects identifiers, timestamps, clinical values and small cells.
+- **Tested.** dbt models, seeds, generic, singular and unit tests run on every build. Pytest covers the pipeline, the analytics layer and the disclosure audit end to end, on synthetic fixtures with exact expected values and on the demo. The dashboard has unit, data-consistency and browser tests at four viewports. CI runs on Linux and Windows with no secrets. The live site's technical-proof panel shows the counts from the build that produced it.
 
 Demo result (illustrative, 100-patient open demo):
 
@@ -83,7 +101,18 @@ uv run pytest                   # Python + end-to-end fixture tests (+ demo chec
 | `uv run h-analyze metrics list \| validate \| docs` | List governed metrics and dimensions; validate the registry (and against the warehouse); regenerate registry-derived doc sections |
 | `uv run h-analyze query --metric tat_median_minutes --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by lab_priority --compare-to-target` | One governed request (`--json` for the full result contract, `--public` for disclosure rules, `--show-sql` for the compiled parameterized SQL) |
 | `uv run h-analyze product executive_overview` | Compute one dashboard data product |
-| `uv run h-analyze export-dashboard` | Write the public static snapshot to `generated/dashboard/` (aggregates only, small cells withheld; gitignored, never committed) |
+| `uv run h-analyze export-dashboard` | Write the public static snapshot to `generated/dashboard/` (aggregates only, primary + complementary suppression, audited; gitignored, never committed) |
+| `uv run h-analyze scan-public <dir>` | Independent public-safety scan of a snapshot or the built site |
+
+**Dashboard (optional, Node 22+):**
+
+```bash
+uv run h-analyze export-dashboard   # after `uv run h-analyze build`
+cd web && npm ci
+npm run snapshot                    # copy generated/dashboard into web/public/data (gitignored)
+npm run dev                         # http://localhost:5173/h-analyze-by-probesyq/
+npm test && npm run build && npx playwright test
+```
 
 The warehouse is written to `warehouse/h_analyze_demo.duckdb` (gitignored).
 
@@ -100,9 +129,9 @@ Python 3.13 · uv 0.13 · dbt-core 1.12.8 · dbt-duckdb 1.12.0 · DuckDB 2.0.1 �
 | [docs/architecture.md](docs/architecture.md) | Layers, build targets, repository layout, event model |
 | [docs/metrics.md](docs/metrics.md) | Governed metric catalogue (generated from the registry): calculations, sources, dimensions, exclusions, limitations, targets |
 | [docs/analytical-api-contract.md](docs/analytical-api-contract.md) | Request, result, errors, disclosure and tier semantics of the governed query layer |
-| [docs/dashboard-requirements.md](docs/dashboard-requirements.md) | Phase 5 build spec: pages, visual forms, chart-to-question matrix, colour system, cross-filtering, drill-down, static recruiter strategy |
+| [docs/dashboard-requirements.md](docs/dashboard-requirements.md) | Dashboard spec: pages, visual forms, chart-to-question matrix, colour system, cross-filtering, static recruiter strategy |
 | [docs/data-policy.md](docs/data-policy.md) | Open vs credentialed data handling, disclosure control, AI data rule |
-| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-007 |
+| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-009 |
 | [docs/dataset-selection.md](docs/dataset-selection.md) | Phase 1 dataset evaluation (v1.1) |
 | [docs/master-blueprint.md](docs/master-blueprint.md) | Product blueprint (amended by the ADRs) |
 
@@ -119,10 +148,10 @@ Credentialed MIMIC data, when used in later phases, stays on the builder's machi
 1. ~~Blueprint and dataset selection~~
 2. ~~Repository and analytics foundation~~
 3. ~~Analytical model: dimensions, ED/lab facts, admission linkage, care units, stage durations, targets~~
-4. ~~**Governed analytics layer**: metric registry, controlled query engine, API contract, dashboard data products, public snapshot~~ ← *you are here*
-5. Dashboard (FastAPI + React)
-6. Evidence-grounded AI analytical assistant
-7. Public no-login recruiter demo
+4. ~~Governed analytics layer: metric registry, controlled query engine, API contract, dashboard data products, public snapshot~~
+5. ~~**Public recruiter dashboard**: complementary disclosure control, React dashboard, GitHub Pages~~ ← *you are here*
+6. Ask H-Analyze: evidence-grounded natural-language analytics over governed metrics
+7. Live analytics provider and hardening of the public demo
 8. Generalization: second dataset, uploads
 
 ## Ownership

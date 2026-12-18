@@ -9,5 +9,7 @@
 | [ADR-005](ADR-005-analytics-toolchain.md) | Analytics toolchain and versions | Accepted |
 | [ADR-006](ADR-006-analytical-model.md) | Analytical model: one interval engine, populations, partial results, linkages, stages, targets | Accepted |
 | [ADR-007](ADR-007-semantic-metrics-layer.md) | Governed semantic metrics layer: registry + controlled DuckDB query engine, no hosted semantic layer | Accepted |
+| [ADR-008](ADR-008-public-disclosure-control.md) | Public disclosure control: complementary suppression with an exact audit | Accepted |
+| [ADR-009](ADR-009-static-dashboard-delivery.md) | Recruiter dashboard: React + ECharts on a build-time static snapshot, GitHub Pages | Accepted |
 
 New decisions: copy the structure of an existing ADR, number it sequentially, and link it here and from the blueprint's amendment table if it changes the blueprint.

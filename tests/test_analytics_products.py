@@ -47,7 +47,7 @@ def test_every_product_runs(engine, audience):
 
 def test_vary_runs_compute_each_definition_separately(engine):
     prod = run_product(engine, "executive_overview")
-    v = next(x for x in prod["visuals"] if x["key"] == "exclusion_context")
+    v = next(x for x in prod["visuals"] if x["key"] == "quality_summary")
     assert [s["value"] for s in v["series"]][:2] == ["ED_ARRIVAL_TO_DEPARTURE", "ED_ARRIVAL_TO_ADMISSION"]
     assert len({s["result"]["query_id"] for s in v["series"]}) == len(v["series"])
 
@@ -112,8 +112,11 @@ def test_export_applies_small_cell_policy(fixture_build, tmp_path):
         for row in r["rows"]
         for c in row["values"].values()
     ]
-    assert any(c["status"] == "suppressed_small_cell" and c["value"] is None for c in cells)
-    assert not any(c["status"] == "ok" and c["n"] is not None and 0 < c["n"] < 11 for c in cells)
+    assert any(c["status"] == "suppressed" and c["value"] is None and c["n"] is None for c in cells)
+    assert not any(
+        c["status"] == "ok" and c.get("disclosure") != "accounting" and c["n"] is not None and 0 < c["n"] < 11
+        for c in cells
+    )
 
 
 def test_export_refuses_a_foreign_directory(fixture_build, tmp_path):
@@ -238,7 +241,9 @@ def test_export_refuses_row_level_fields_and_writes_nothing(fixture_build, tmp_p
     from h_analyze.analytics import export as export_module
 
     monkeypatch.setattr(
-        export_module, "run_product", lambda engine, key, audience: {"rows": [{"subject_id": 10000032}]}
+        export_module,
+        "build_documents",
+        lambda engine: ({"products/x.json": {"rows": [{"subject_id": 10000032}]}}, {}),
     )
     with pytest.raises(AnalyticsError) as exc:
         export_dashboard(fixture_build["db"], tmp_path / "out")

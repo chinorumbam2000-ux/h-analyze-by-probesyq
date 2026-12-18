@@ -196,7 +196,7 @@ def test_dimension_column_for_unknown_source_rejected(tmp_path):
             {"metrics": ["tat_median_minutes"], "dimensions": ["lab_priority", "shift"]},
             "only shows metric types",
         ),
-        ("histogram", {"dimensions": ["lab_priority"]}, "must be grouped by duration_bin"),
+        ("histogram", {"dimensions": ["lab_priority"]}, "must be grouped by a duration_bin dimension"),
         ("scatter", {"metrics": ["tat_median_minutes"], "dimensions": ["care_unit"]}, "at least 2 metrics"),
     ],
 )

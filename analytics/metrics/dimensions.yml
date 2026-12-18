@@ -207,8 +207,21 @@ dimensions:
     description: Primary reason a workflow is not used for the TAT statistic.
     columns:
       fct_turnaround_times: exclusion_reason
-    lookup: {relation: main_config.seed_dq_reason_codes, join_key: reason_code, value: reason_code,
-             label: reason_code, order: precedence}
+    # Closed vocabulary of seed_dq_reason_codes, in its precedence order, with display labels.
+    values:
+      - {value: point_of_care_like, label: Point-of-care-like (Blood Gas)}
+      - {value: missing_start_timestamp, label: Missing start time}
+      - {value: missing_end_timestamp, label: Missing end time (no result yet)}
+      - {value: incomplete_result_set, label: Incomplete result set}
+      - {value: negative_duration, label: Negative duration}
+      - {value: ambiguous_stay_match, label: Ambiguous ED stay match}
+      - {value: ambiguous_care_unit_match, label: Ambiguous care-unit match}
+      - {value: zero_duration, label: Zero duration}
+      - {value: exceeds_review_threshold, label: Exceeds review threshold}
+      - {value: partial_results_missing_storetime, label: Partial results missing store time}
+      - {value: duplicate_specimen_item, label: Duplicate specimen item}
+      - {value: pyxis_outside_stay_window, label: Pyxis row outside the stay}
+      - {value: hadm_disposition_mismatch, label: Admission id vs disposition mismatch}
     null_label: Eligible (no exclusion)
     quality_context: false
 
@@ -231,6 +244,22 @@ dimensions:
     columns:
       fct_turnaround_times: tat_minutes
     computed: duration_bin
+    eligible_only: true
+    filterable: false
+    ordinal: true
+    quality_context: false
+    limitations:
+      - Only eligible rows have a duration, so grouping by band drops excluded rows.
+
+  - key: duration_band
+    label: Duration band (coarse)
+    description: >-
+      Coarse band of the eligible duration (0-2 h, 2-4 h, 4-6 h, 6-8 h, 8-12 h, 12-24 h, 24 h+),
+      for histograms of small samples where fine bands would mostly be withheld.
+    columns:
+      fct_turnaround_times: tat_minutes
+    computed: duration_bin
+    bin_edges: [0, 120, 240, 360, 480, 720]
     eligible_only: true
     filterable: false
     ordinal: true

@@ -24,6 +24,8 @@ def warehouse_problems(engine: AnalyticsEngine) -> list[str]:
             problems.append(f"source {s.key}: relation {s.relation} not found")
         elif s.parameter and s.parameter.column not in cols[s.key]:
             problems.append(f"source {s.key}: parameter column {s.parameter.column} not found")
+        elif s.entity_key and s.entity_key not in cols[s.key]:
+            problems.append(f"source {s.key}: entity_key column {s.entity_key} not found")
     targets_rel = reg.policy["targets"]["source_relation"]
     if _columns(engine, targets_rel) is None:
         problems.append(f"targets relation {targets_rel} not found")

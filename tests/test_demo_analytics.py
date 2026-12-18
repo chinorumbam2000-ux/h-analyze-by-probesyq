@@ -6,12 +6,9 @@ must come out of the governed engine unchanged.
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from h_analyze.analytics.engine import AnalyticsEngine
-from h_analyze.analytics.export import FORBIDDEN_KEYS, export_dashboard
 from h_analyze.analytics.validate import warehouse_problems
 from h_analyze.paths import warehouse_path
 
@@ -30,7 +27,7 @@ def demo_engine():
 
 def test_registry_valid_on_demo(demo_engine):
     assert warehouse_problems(demo_engine) == []
-    assert demo_engine.data_tier()["label"] == "Open MIMIC demo · illustrative sample"
+    assert demo_engine.data_tier()["label"] == "Open MIMIC demo · Illustrative sample"
 
 
 def test_demo_lab_first_result_by_priority_with_targets(demo_engine):
@@ -77,21 +74,4 @@ def test_demo_stage_shares(demo_engine):
     shares = [round(row["values"]["stage_share_of_path_time"]["value"], 3) for row in r["rows"]]
     assert shares == [0.811, 0.189]
 
-
-def test_demo_public_export_is_aggregate_only(tmp_path):
-    db = warehouse_path("demo")
-    if not db.exists():
-        pytest.skip("demo warehouse not built")
-    manifest = export_dashboard(db, tmp_path / "dashboard")
-    assert manifest["data_tier"]["code"] == "open_demo"
-    for name in manifest["files"]:
-        text = (tmp_path / "dashboard" / name).read_text(encoding="utf-8")
-        doc = json.loads(text)
-        stack = [doc]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, dict):
-                assert not (set(node) & FORBIDDEN_KEYS), name
-                stack.extend(node.values())
-            elif isinstance(node, list):
-                stack.extend(node)
+# The public snapshot of the demo is exported and audited in tests/test_disclosure.py.

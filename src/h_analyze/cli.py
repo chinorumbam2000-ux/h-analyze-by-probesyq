@@ -17,6 +17,8 @@ Governed analytics layer (ADR-007):
         --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by lab_priority
     uv run h-analyze product executive_overview --public
     uv run h-analyze export-dashboard    # public JSON snapshot -> generated/dashboard (gitignored)
+    uv run h-analyze scan-public web/dist  # independent public-safety scan of a snapshot or site
+    uv run h-analyze build-info --junit pytest.xml --junit web/vitest.xml --out build_info.json
 """
 
 from __future__ import annotations
@@ -306,7 +308,7 @@ def _print_result(res: dict) -> None:
         for m in metrics:
             c = row["values"][m]
             text = c["display"]
-            shows_n = c["n"] is not None and c["status"] != "suppressed_small_cell"
+            shows_n = c["n"] is not None and c["status"] != "suppressed"
             if shows_n and not text.endswith(f"{c['n']:,}"):
                 text += f" (n={c['n']:,})"
             if c["status"] == "below_display_min_n":
@@ -396,8 +398,75 @@ def cmd_export_dashboard(ns: argparse.Namespace) -> int:
     print(f"  tier: {manifest['data_tier']['label']}")
     print(f"  {len(manifest['files']) + 1} files, {total:,} bytes")
     print(f"  products: {', '.join(manifest['products'])}")
-    print(f"  small-cell rule: {manifest['disclosure']['rule']}")
-    print("  Generated artefact: gitignored, not committed, not deployed.")
+    print(f"  disclosure: {manifest['disclosure']['rule']}")
+    audit = manifest["disclosure"]["audit"]
+    print(f"  audit {audit['result']}: {audit['withheld_cells']:,} of {audit['patient_derived_cells']:,} "
+          f"patient-derived cells withheld ({audit['withheld_primary']:,} primary, "
+          f"{audit['withheld_complementary']:,} complementary), {audit['audit_rounds']} rounds")
+    print("  Generated artefact: gitignored, never committed.")
+    return 0
+
+
+def cmd_scan_public(ns: argparse.Namespace) -> int:
+    """Independent public-safety scan (ADR-008) of a snapshot directory or a built site."""
+    from h_analyze.analytics.safety import scan_directory, warehouse_entity_ids
+
+    root = Path(ns.path).resolve()
+    if not root.is_dir():
+        print(f"Not a directory: {root}", file=sys.stderr)
+        return 2
+    ids: set[int] = set()
+    db = warehouse_path(ns.target)
+    if db.exists():
+        import duckdb
+
+        with duckdb.connect(str(db), read_only=True) as con:
+            ids = warehouse_entity_ids(con)
+    elif ns.require_ids:
+        print(f"Warehouse {db} not found; entity-id comparison is required.", file=sys.stderr)
+        return 2
+    problems, n = scan_directory(root, id_values=ids)
+    print(f"Scanned {n} files under {root} ({len(ids):,} warehouse entity ids compared)")
+    for prob in problems[:50]:
+        print(f"  PROBLEM {prob}")
+    if problems:
+        print(f"FAILED: {len(problems)} public-safety problem(s).", file=sys.stderr)
+        return 1
+    print("OK: no identifiers, timestamps, clinical values, small cells or recoverable withheld cells.")
+    return 0
+
+
+def _junit_counts(path: Path) -> dict[str, int]:
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(path).getroot()
+    suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+    t = {k: sum(int(s.get(k, 0) or 0) for s in suites) for k in ("tests", "failures", "errors", "skipped")}
+    t["passed"] = t["tests"] - t["failures"] - t["errors"] - t["skipped"]
+    return t
+
+
+def cmd_build_info(ns: argparse.Namespace) -> int:
+    """Write build facts for the dashboard's technical-proof panel from real test reports."""
+    import datetime as dt
+
+    info: dict[str, object] = {
+        "built_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
+        "commit": (os.environ.get("H_ANALYZE_SHA") or os.environ.get("GITHUB_SHA") or "")[:12] or None,
+        "workflow_run": os.environ.get("GITHUB_RUN_ID") or None,
+        "test_suites": {},
+    }
+    for spec in ns.junit or []:
+        name, _, file = spec.partition("=")
+        path = Path(file)
+        if not path.exists():
+            print(f"Test report not found: {path}", file=sys.stderr)
+            return 2
+        info["test_suites"][name] = _junit_counts(path)  # type: ignore[index]
+    out = Path(ns.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
+    print(f"Build info written to {out}: {info['test_suites']}")
     return 0
 
 
@@ -475,6 +544,19 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--target", choices=targets, default="demo")
     ex.add_argument("--out", default=str(GENERATED_DIR / "dashboard"))
     ex.set_defaults(func=cmd_export_dashboard)
+
+    sp = sub.add_parser("scan-public", help="public-safety scan of a snapshot or built site (ADR-008)")
+    sp.add_argument("path")
+    sp.add_argument("--target", choices=targets, default="demo",
+                    help="warehouse whose entity ids must not appear (default: demo)")
+    sp.add_argument("--require-ids", action="store_true", help="fail if that warehouse is absent")
+    sp.set_defaults(func=cmd_scan_public)
+
+    bi = sub.add_parser("build-info", help="write test counts for the dashboard from JUnit reports")
+    bi.add_argument("--junit", action="append", metavar="NAME=FILE",
+                    help="a JUnit XML report, e.g. python=pytest.xml (repeatable)")
+    bi.add_argument("--out", required=True)
+    bi.set_defaults(func=cmd_build_info)
 
     sub.add_parser("check-leaks", help="repository data-leak guard").set_defaults(
         func=cmd_check_leaks)

@@ -27,6 +27,7 @@ ERROR_CODES = {
     "target_not_available": "Target comparison is only defined for TAT metrics.",
     "not_public": "The metric or data tier may not be served to a public audience.",
     "warehouse_unavailable": "The warehouse for this target has not been built.",
+    "disclosure_audit_failed": "A public output could not be made safe by complementary suppression.",
 }
 
 

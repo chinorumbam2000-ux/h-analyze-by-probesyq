@@ -6,9 +6,13 @@
 # generated from this file. `h-analyze product <key>` runs one product; `h-analyze
 # export-dashboard` runs all of them for the public static snapshot.
 #
-# vary: run the request once per listed TAT definition (or pathway) and stack the results,
-#       with the definition as an extra leading dimension. Each run computes its own
-#       statistics from detail rows; nothing is combined across runs.
+# vary:    run the request once per listed TAT definition (or pathway) and stack the results,
+#          with the definition as an extra leading dimension. Each run computes its own
+#          statistics from detail rows; nothing is combined across runs.
+# filters: the page's global filters. The static export precomputes one slice per filter
+#          value for every visual the engine accepts that filter on (one filter at a time);
+#          a visual grouped by the filter highlights the value instead, and two-dimensional
+#          visuals are not sliced. `slice: false` keeps a visual unfiltered.
 version: 1
 
 # Visual forms and the shape rules the validator enforces on their requests.
@@ -20,7 +24,7 @@ visual_rules:
   donut:          {dimensions: [1, 1], metric_types: [count], max_categories: 5, closed_values: true}
   heatmap:        {dimensions: [2, 2], max_metrics: 1}
   scatter:        {dimensions: [1, 1], min_metrics: 2, note_required: true}
-  histogram:      {dimensions: [1, 1], required_dimension: duration_bin, metric_types: [count]}
+  histogram:      {dimensions: [1, 1], required_computed: duration_bin, metric_types: [count]}
   box_plot:       {dimensions: [0, 1], required_metrics: [tat_p10_minutes, tat_p25_minutes,
                                                           tat_median_minutes, tat_p75_minutes, tat_p90_minutes]}
   hour_profile:   {dimensions: [1, 1], required_dimension: hour_of_day}
@@ -65,33 +69,47 @@ products:
     title: Executive Overview
     purpose: How long do ED stays and first lab results take in this sample, and how do they compare with the demo targets?
     visuals:
-      - key: volume_kpis_ed
+      - key: kpi_ed_visits
         title: ED visits
         visual: kpi
         question: How many ED stays does this sample contain?
         why: A single headline count; the tier label beside it says it is a sample, not hospital volume.
         request: {metrics: [ed_visit_volume, ed_admitted_share]}
-      - key: volume_kpis_lab
-        title: Lab specimens and results
-        visual: kpi
-        question: How many specimens and results are analysed?
-        why: Sets the scale for every lab statistic on the page.
-        request: {metrics: [lab_specimen_volume]}
-      - key: ed_los_kpis
+      - key: kpi_ed_los
         title: ED length of stay
         visual: kpi
         question: How long does a typical ED stay take, and how long do the slowest 10% take?
-        why: Median and P90 side by side show the typical case and the tail; the target chip shows the demo-target status.
-        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
+        why: Median and P90 side by side show the typical case and the tail; the chip shows the demo-target status.
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
                   tat_definition: ED_ARRIVAL_TO_DEPARTURE, compare_to_target: true}
-      - key: lab_first_result_kpis
+      - key: kpi_lab_volume
+        title: Lab specimens and results
+        visual: kpi
+        question: How many specimens are analysed, and what share has a complete result set?
+        why: Sets the scale for every lab statistic on the page.
+        request: {metrics: [lab_specimen_volume, lab_result_completeness_rate]}
+      - key: kpi_lab_first
         title: Lab collection to first result
         visual: kpi
         question: How long from specimen collection to the first available result?
         why: Same median/P90 pairing as ED LOS, so both headline TATs read the same way.
-        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT}
-      - key: lab_first_result_by_priority
+      - key: kpi_lab_exclusions
+        title: Lab first-result exclusions
+        visual: kpi
+        question: How much of the lab population is excluded from the first-result statistics?
+        why: An exclusion indicator next to the headline TATs keeps the denominator honest.
+        request: {metrics: [tat_exclusion_rate, tat_excluded_volume, tat_population_volume],
+                  tat_definition: LAB_COLLECT_TO_FIRST_RESULT}
+      - key: ed_los_by_acuity
+        title: ED LOS by acuity
+        visual: column
+        question: Do higher-acuity patients stay longer or shorter in the ED?
+        why: Ordered acuity categories; median and P90 as paired columns against the demo target line.
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
+                  tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [acuity], compare_to_target: true}
+      - key: lab_first_by_priority
         title: First result by priority vs demo target
         visual: column
         question: Do STAT specimens get results faster than routine ones, and does each meet its demo target?
@@ -99,65 +117,89 @@ products:
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_priority],
                   compare_to_target: true}
-      - key: ed_los_target_composition
-        title: ED stays by target status
-        visual: donut
-        question: What share of ED stays is within, approaching or outside the demo target, or excluded?
-        why: A genuine part-to-whole of five closed categories that sum to the population.
-        request: {metrics: [tat_population_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
-                  dimensions: [target_status]}
-      - key: lab_target_composition_by_priority
-        title: Lab first result target status by priority
-        visual: stacked_bar
-        question: Within each priority, how are specimens split across target statuses?
-        why: Part-to-whole within each priority; stacking keeps the totals comparable.
-        request: {metrics: [tat_population_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [lab_priority, target_status]}
-      - key: target_compliance
-        title: Share within demo target
+      - key: lab_first_by_care_unit
+        title: Slowest care units for first result
         visual: horizontal_bar
-        question: For each targeted measure, what share of eligible workflows meets the demo target?
-        why: One comparable rate per measure; horizontal bars keep the long measure names readable.
-        vary: {tat_definition: [ED_ARRIVAL_TO_DEPARTURE, ED_ADMISSION_TO_DEPARTURE,
-                                ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, LAB_COLLECT_TO_FIRST_RESULT]}
-        request: {metrics: [tat_within_target_rate, tat_eligible_volume]}
-      - key: exclusion_context
-        title: Exclusion context
+        question: Which care units wait longest for a first lab result?
+        why: A ranking of many unordered units; horizontal bars keep long names readable, never a pie.
+        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [care_unit], order_by: {by: tat_median_minutes, direction: desc}, limit: 10}
+      - key: ed_los_target_status
+        title: ED stays by demo-target status
+        visual: donut
+        question: What share of eligible ED stays is within, approaching or outside the demo target?
+        why: Every eligible stay has exactly one status, so the slices form a true whole.
+        request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
+                  dimensions: [target_status]}
+      - key: lab_care_unit_scatter
+        title: Care-unit volume vs median first result
+        visual: scatter
+        question: Do busier care units get first results faster or slower?
+        why: Two measures per unit; a scatter shows the relationship without implying a cause.
+        note: Correlation does not establish causation. Units differ in case mix, priority mix and test mix.
+        request: {metrics: [tat_eligible_volume, tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [care_unit]}
+      - key: lab_priority_hour_heatmap
+        title: Median first result by priority and collection hour
+        visual: heatmap
+        question: At which collection hours are first results slowest for each priority?
+        why: Priority x hour grid; hour of day survives date shifting, calendar dates do not.
+        request: {metrics: [tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [lab_priority, hour_of_day]}
+      - key: ed_stage_split
+        title: Admitted ED pathway by stage
+        visual: stage_bar
+        question: For admitted patients, how is ED time split between arrival-to-admission and admission-to-departure?
+        why: Stage means add up to the mean total over complete paths, so a stage bar is a valid decomposition.
+        request: {metrics: [stage_mean_minutes, stage_share_of_path_time, complete_path_volume],
+                  pathway: ED_ADMITTED_PATHWAY, dimensions: [workflow_stage]}
+      - key: quality_summary
+        title: Eligibility by measure
         visual: table
-        question: How much of each measure's population is excluded from its statistics?
-        why: Exact numbers with their denominators; a table is the honest form for audit context.
+        question: How much of each measure's population is eligible, and how much is excluded?
+        why: Exact pipeline accounting with denominators; a table is the honest form for audit context.
         vary: {tat_definition: [ED_ARRIVAL_TO_DEPARTURE, ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
                                 ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART,
                                 LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT,
                                 LAB_FIRST_TO_LAST_RESULT, LAB_RESULT_COLLECT_TO_AVAILABLE]}
-        request: {metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume,
-                            tat_exclusion_rate, tat_flagged_volume]}
+        request: {metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume, tat_exclusion_rate]}
 
   # ======================================================================== ED Flow
   - key: ed_flow
     title: ED Flow
     purpose: Where does time go in the ED, and how does it differ by acuity, arrival mode and disposition?
+    filters: [acuity, arrival_mode, disposition, shift]
+    unsliced_note: >-
+      Shown for all stays. The ED sample has 222 stays, too few to break this view down by a
+      second attribute without withholding most of it; the headline numbers above do follow the filter.
     visuals:
+      - key: kpi_ed_visits
+        title: ED visits
+        visual: kpi
+        question: How many ED stays are in this view, and what share was admitted?
+        why: The denominator of every ED statistic on the page.
+        request: {metrics: [ed_visit_volume, ed_admitted_share]}
+      - key: kpi_ed_los
+        title: ED length of stay
+        visual: kpi
+        question: How long is a typical stay, how long is the tail, and how many meet the demo target?
+        why: Median, P90 and within-target share together, each with its n.
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
+                  tat_definition: ED_ARRIVAL_TO_DEPARTURE, compare_to_target: true}
       - key: ed_los_by_acuity
         title: ED LOS by acuity
         visual: column
         question: Do higher-acuity patients stay longer or shorter in the ED?
         why: Ordered acuity categories on the x-axis; median and P90 as paired columns.
+        slice: false
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [acuity], compare_to_target: true}
-      - key: ed_los_box_by_acuity
-        title: ED LOS spread by acuity
-        visual: box_plot
-        question: How spread out are ED stays within each acuity level?
-        why: Quartiles and P10/P90 whiskers show spread and skew that a single median hides.
-        request: {metrics: [tat_p10_minutes, tat_p25_minutes, tat_median_minutes, tat_p75_minutes,
-                            tat_p90_minutes, tat_eligible_volume],
-                  tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [acuity]}
       - key: ed_los_by_arrival_mode
         title: ED LOS by arrival mode
         visual: horizontal_bar
         question: Do ambulance arrivals stay longer than walk-ins?
         why: Unordered categories with readable labels; sorted by median.
+        slice: false
         request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
                   dimensions: [arrival_mode], order_by: {by: tat_median_minutes, direction: desc}}
       - key: ed_los_by_disposition
@@ -165,74 +207,126 @@ products:
         visual: horizontal_bar
         question: How does length of stay differ between admitted, discharged and transferred patients?
         why: Unordered categories, sorted by median, with n on each bar.
+        slice: false
         request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
                   dimensions: [disposition], order_by: {by: tat_median_minutes, direction: desc}}
       - key: ed_los_histogram
         title: ED LOS distribution
         visual: histogram
         question: What does the full distribution of ED stays look like?
-        why: Shows skew and the long tail that make P90 so much larger than the median.
-        request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [duration_bin]}
-      - key: ed_arrivals_by_hour
-        title: ED arrivals by hour of day
-        visual: hour_profile
-        question: At what hours do ED patients arrive?
-        why: A 24-hour profile; hour of day survives date shifting, calendar dates do not.
-        request: {metrics: [ed_visit_volume], dimensions: [hour_of_day]}
-      - key: ed_los_heatmap_day_part_acuity
-        title: Median ED LOS by part of day and acuity
-        visual: heatmap
-        question: Are some arrival times slower for some acuity levels?
-        why: Two categorical axes, one colour-encoded value with the number printed in each cell.
-        request: {metrics: [tat_median_minutes], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
-                  dimensions: [day_part, acuity]}
-      - key: admission_proxy_kpis
-        title: Admission milestones (proxy)
-        visual: kpi
-        question: For admitted patients, how long from arrival to the hospital admission time, and from it to ED departure?
-        why: Two headline proxies; their limitation (hospital admittime, not the decision to admit) is shown with them.
-        vary: {tat_definition: [ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE]}
-        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume], compare_to_target: true}
-      - key: first_lab_and_pyxis
-        title: Arrival to first lab and first medication charting
+        why: Shows the skew and long tail that make P90 so much larger than the median; coarse bands suit 222 stays.
+        slice: false
+        request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [duration_band]}
+      - key: ed_los_box_by_acuity
+        title: ED LOS spread by acuity
+        visual: box_plot
+        question: How spread out are ED stays within each acuity level?
+        why: Quartiles and P10/P90 whiskers show spread and skew that a single median hides.
+        slice: false
+        request: {metrics: [tat_p10_minutes, tat_p25_minutes, tat_median_minutes, tat_p75_minutes,
+                            tat_p90_minutes, tat_eligible_volume],
+                  tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [acuity]}
+      - key: ed_milestones
+        title: ED milestones
         visual: column
-        question: How soon after arrival is the first lab collected and the first Pyxis medication charted?
-        why: Two milestones side by side with their own populations and n.
-        vary: {tat_definition: [ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART]}
+        question: How long until admission, departure after admission, the first lab and the first Pyxis charting?
+        why: Four milestones side by side, each with its own population, n and demo target where one exists.
+        vary: {tat_definition: [ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
+                                ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART]}
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume], compare_to_target: true}
-      - key: first_lab_by_acuity
-        title: Arrival to first lab by acuity
+      - key: ed_target_status
+        title: ED stays by demo-target status
+        visual: donut
+        question: What share of eligible ED stays is within, approaching or outside the demo target?
+        why: Every eligible stay has exactly one status, so the slices form a true whole.
+        slice: false
+        request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
+                  dimensions: [target_status]}
+      - key: ed_arrivals_by_shift
+        title: Arrivals and admissions by shift
         visual: column
-        question: Are labs collected sooner for higher-acuity patients?
-        why: Ordered acuity categories, with the demo target line.
-        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_FIRST_LAB_COLLECTION,
-                  dimensions: [acuity], compare_to_target: true}
+        question: On which shift do patients arrive, and what share is admitted?
+        why: Three ordered shifts; hour of day survives date shifting, calendar dates do not.
+        slice: false
+        request: {metrics: [ed_visit_volume, ed_admitted_share], dimensions: [shift]}
       - key: ed_coverage
         title: Milestone coverage
         visual: table
         question: How many stays have a lab collected or a medication charted during the stay?
         why: Coverage explains why milestone populations are smaller than all stays.
-        request: {metrics: [ed_visit_volume, ed_first_lab_coverage_rate, ed_pyxis_chart_coverage_rate, ed_admitted_share]}
-      - key: ed_volume_by_acuity_disposition
-        title: ED stays by acuity and disposition
-        visual: stacked_bar
-        question: How does disposition mix change with acuity?
-        why: Part-to-whole within each acuity level.
-        request: {metrics: [ed_visit_volume], dimensions: [acuity, disposition]}
+        request: {metrics: [ed_visit_volume, ed_first_lab_coverage_rate, ed_pyxis_chart_coverage_rate,
+                            ed_admitted_share]}
 
   # ======================================================================== Laboratory Performance
   - key: lab_performance
     title: Laboratory Performance
     purpose: How long do results take, for which priorities, tests, categories and care units, and when?
+    filters: [lab_priority, lab_category, shift]
     visuals:
+      - key: kpi_lab_volume
+        title: Specimens
+        visual: kpi
+        question: How many specimens are in this view, and what share has a complete result set?
+        why: The denominator behind every lab statistic on the page.
+        request: {metrics: [lab_specimen_volume, lab_result_completeness_rate]}
+      - key: kpi_lab_first
+        title: Collection to first result
+        visual: kpi
+        question: How long until the first result, and what share meets its priority's demo target?
+        why: Median, P90 and within-target share together, each with its n.
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
+                  tat_definition: LAB_COLLECT_TO_FIRST_RESULT}
       - key: lab_first_last_by_priority
         title: First and last result by priority
         visual: column
-        question: How long until the first and the last result of a specimen, by priority?
-        why: The gap between first and last result shows how long a specimen stays partially resulted.
+        question: Do STAT specimens get first and last results faster than routine ones?
+        why: STAT vs ROUTINE columns for both milestones, against each priority's demo target.
         vary: {tat_definition: [LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT]}
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   dimensions: [lab_priority], compare_to_target: true}
+      - key: lab_target_status
+        title: First result by demo-target status
+        visual: donut
+        question: What share of eligible specimens is within, approaching or outside its demo target?
+        why: Each eligible specimen has exactly one status, so the slices form a true whole.
+        request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [target_status]}
+      - key: lab_target_status_by_priority
+        title: Demo-target status by priority
+        visual: stacked_bar
+        question: Within each priority, how are specimens split across demo-target statuses?
+        why: Part-to-whole within each priority; the two priorities have different demo targets.
+        request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [lab_priority, target_status]}
+      - key: lab_by_care_unit
+        title: First result by care unit
+        visual: horizontal_bar
+        question: Which care units wait longest for a first result?
+        why: Many unordered units; sorted horizontal bars with n. Select a unit to see its numbers.
+        request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
+                  tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [care_unit], order_by: {by: tat_median_minutes, direction: desc}, limit: 15}
+      - key: lab_tests_ranked
+        title: Slowest tests
+        visual: horizontal_bar
+        question: Which individual tests take longest from collection to result?
+        why: A ranked list of many categories; horizontal bars with n, never a pie.
+        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_RESULT_COLLECT_TO_AVAILABLE,
+                  dimensions: [lab_test], order_by: {by: tat_median_minutes, direction: desc}, limit: 15}
+      - key: lab_priority_hour_heatmap
+        title: Median first result by priority and collection hour
+        visual: heatmap
+        question: At which collection hours are results slowest for each priority?
+        why: Priority x hour grid; hour of day is valid under date shifting.
+        request: {metrics: [tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [lab_priority, hour_of_day]}
+      - key: lab_first_histogram
+        title: First-result distribution
+        visual: histogram
+        question: What does the distribution of time to first result look like?
+        why: Shows the bulk and the tail in one view.
+        request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [duration_bin]}
       - key: lab_first_box_by_priority
         title: First-result spread by priority
         visual: box_plot
@@ -241,19 +335,14 @@ products:
         request: {metrics: [tat_p10_minutes, tat_p25_minutes, tat_median_minutes, tat_p75_minutes,
                             tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_priority]}
-      - key: lab_first_histogram
-        title: First-result distribution
-        visual: histogram
-        question: What does the distribution of time to first result look like?
-        why: Shows the bulk and the tail in one view.
-        request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [duration_bin]}
-      - key: lab_tests_ranked
-        title: Slowest tests (median collection to result)
-        visual: horizontal_bar
-        question: Which individual tests take longest from collection to result?
-        why: A ranked list of many categories; horizontal bars with n, never a pie.
-        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_RESULT_COLLECT_TO_AVAILABLE,
-                  dimensions: [lab_test], order_by: {by: tat_median_minutes, direction: desc}, limit: 15}
+      - key: lab_care_unit_scatter
+        title: Care-unit volume vs median first result
+        visual: scatter
+        question: Do busier care units have slower or faster results?
+        why: Two measures per unit; a scatter shows the relationship without implying a cause.
+        note: Correlation does not establish causation. Units differ in case mix, priority mix and test mix.
+        request: {metrics: [tat_eligible_volume, tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
+                  dimensions: [care_unit]}
       - key: lab_by_category
         title: First result by lab category
         visual: column
@@ -261,28 +350,6 @@ products:
         why: Few categories, compared directly.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_category]}
-      - key: lab_by_care_unit
-        title: First result by care unit
-        visual: horizontal_bar
-        question: Which care units see the longest time to first result?
-        why: Many unordered units; sorted horizontal bars with n.
-        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [care_unit], order_by: {by: tat_median_minutes, direction: desc}, limit: 15}
-      - key: lab_care_unit_volume_vs_median
-        title: Care-unit volume vs median time to first result
-        visual: scatter
-        question: Do busier care units have slower or faster results?
-        why: Two measures per unit; a scatter shows the relationship without implying a cause.
-        note: Correlation is not causation. Units differ in case mix, priority mix and test mix.
-        request: {metrics: [tat_eligible_volume, tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [care_unit]}
-      - key: lab_heatmap_priority_hour
-        title: Median time to first result by priority and hour of collection
-        visual: heatmap
-        question: At which collection hours are results slowest for each priority?
-        why: Priority x hour grid; hour of day is valid under date shifting.
-        request: {metrics: [tat_median_minutes], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [lab_priority, hour_of_day]}
       - key: lab_by_shift
         title: First result by shift
         visual: column
@@ -290,18 +357,11 @@ products:
         why: Three ordered shifts compared directly.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [shift]}
-      - key: lab_by_day_part
-        title: First result by part of day
-        visual: column
-        question: Does time to first result change through the day?
-        why: Four ordered day parts; coarser than hours, so more n per bar.
-        request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [day_part]}
       - key: lab_collections_by_hour
         title: Specimen collections by hour
         visual: hour_profile
         question: When are specimens collected?
-        why: A 24-hour volume profile that explains workload behind the heatmap.
+        why: A 24-hour volume profile that explains the workload behind the heatmap.
         request: {metrics: [lab_specimen_volume], dimensions: [hour_of_day]}
       - key: lab_result_spread
         title: First-to-last result spread
@@ -310,13 +370,14 @@ products:
         why: Spread is a distinct measure (often 0), so it gets its own view.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_FIRST_TO_LAST_RESULT, dimensions: [lab_priority]}
-      - key: lab_target_share_by_priority
-        title: Share within demo target by priority
-        visual: column
-        question: What share of STAT and routine specimens meets its demo target?
-        why: One rate per priority with its n.
-        request: {metrics: [tat_within_target_rate, tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
-                  dimensions: [lab_priority]}
+      - key: lab_detail_table
+        title: Priority and category detail
+        visual: table
+        question: For each priority and category, what are n, median, P90 and the demo-target share?
+        why: Exact numbers with n and demo-target status, for readers who want the detail behind the charts.
+        request: {metrics: [tat_eligible_volume, tat_median_minutes, tat_p90_minutes, tat_within_target_rate],
+                  tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_priority, lab_category],
+                  compare_to_target: true}
       - key: lab_specimen_context
         title: Specimen context
         visual: table
@@ -325,22 +386,32 @@ products:
         request: {metrics: [lab_specimen_volume, lab_result_completeness_rate, lab_point_of_care_like_share,
                             lab_care_unit_attribution_rate, lab_ed_attribution_rate]}
       - key: lab_exclusions
-        title: Lab exclusions by reason
+        title: Exclusions by reason
         visual: horizontal_bar
         question: Why are specimens excluded from time to first result?
-        why: A few reasons ranked by count; the flagged-but-kept rows are reported separately.
+        why: A few reasons ranked by count; whole-definition accounting, shown exactly.
+        slice: false
+        slice_note: Whole-definition exclusion accounting; shown exactly and not broken down by page filters.
         request: {metrics: [tat_excluded_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
                   dimensions: [exclusion_reason], order_by: {by: tat_excluded_volume, direction: desc}}
 
   # ======================================================================== Workflow Bottlenecks
   - key: workflow_bottlenecks
     title: Workflow Bottlenecks
-    purpose: Which stage of each pathway takes most of the time? (Means and sums decompose; medians do not.)
+    purpose: Where does measurable healthcare workflow time accumulate? Stage means decompose additively; medians do not.
+    filters: [acuity, lab_priority]
     visuals:
+      - key: complete_paths
+        title: Complete paths
+        visual: kpi
+        question: How many workflows have every stage measured?
+        why: The denominator of every stage figure on the page.
+        vary: {pathway: [ED_ADMITTED_PATHWAY, LAB_SPECIMEN_RESULT_PATHWAY]}
+        request: {metrics: [complete_path_volume]}
       - key: ed_stage_mean
-        title: ED admitted pathway, mean minutes per stage
+        title: Admitted ED pathway, mean minutes per stage
         visual: stage_bar
-        question: For admitted ED patients, how is the mean stay split between arrival to admission and admission to departure?
+        question: For admitted ED patients, how is the mean stay split between arrival-to-admission and admission-to-departure?
         why: Stage means add up to the mean total over complete paths, so a stage bar is a valid decomposition.
         request: {metrics: [stage_mean_minutes, stage_share_of_path_time, complete_path_volume],
                   pathway: ED_ADMITTED_PATHWAY, dimensions: [workflow_stage]}
@@ -352,12 +423,25 @@ products:
         request: {metrics: [stage_mean_minutes, stage_share_of_path_time, complete_path_volume],
                   pathway: LAB_SPECIMEN_RESULT_PATHWAY, dimensions: [workflow_stage]}
       - key: ed_stage_total
-        title: ED admitted pathway, total stage minutes
+        title: Admitted ED pathway, total stage minutes
         visual: stage_bar
         question: Where does the most total ED time accumulate?
         why: Totals show the absolute size of each stage; shares are printed beside them.
         request: {metrics: [stage_total_minutes, stage_share_of_path_time], pathway: ED_ADMITTED_PATHWAY,
                   dimensions: [workflow_stage]}
+      - key: lab_stage_total
+        title: Lab pathway, total stage minutes
+        visual: stage_bar
+        question: Where does the most total lab time accumulate?
+        why: Totals and shares for the lab pathway, on the same footing as the ED pathway.
+        request: {metrics: [stage_total_minutes, stage_share_of_path_time], pathway: LAB_SPECIMEN_RESULT_PATHWAY,
+                  dimensions: [workflow_stage]}
+      - key: ed_stage_by_acuity
+        title: ED stage minutes by acuity
+        visual: stacked_bar
+        question: Does the stage split differ by acuity?
+        why: Stacked mean stage minutes per acuity level; each stack is that level's mean total.
+        request: {metrics: [stage_mean_minutes], pathway: ED_ADMITTED_PATHWAY, dimensions: [acuity, workflow_stage]}
       - key: lab_stage_by_priority
         title: Lab stage minutes by priority
         visual: stacked_bar
@@ -365,25 +449,24 @@ products:
         why: Stacked mean stage minutes per priority; each stack is that priority's mean total.
         request: {metrics: [stage_mean_minutes], pathway: LAB_SPECIMEN_RESULT_PATHWAY,
                   dimensions: [lab_priority, workflow_stage]}
-      - key: ed_stage_by_acuity
-        title: ED stage minutes by acuity
-        visual: stacked_bar
-        question: Does the stage split differ by acuity?
-        why: Stacked mean stage minutes per acuity level.
-        request: {metrics: [stage_mean_minutes], pathway: ED_ADMITTED_PATHWAY, dimensions: [acuity, workflow_stage]}
-      - key: complete_paths
-        title: Complete paths
-        visual: kpi
-        question: How many workflows have every stage measured?
-        why: The denominator of every stage figure on the page.
-        vary: {pathway: [ED_ADMITTED_PATHWAY, LAB_SPECIMEN_RESULT_PATHWAY]}
-        request: {metrics: [complete_path_volume]}
 
   # ======================================================================== Data Quality & Pipeline
   - key: data_quality
     title: Data Quality & Pipeline
     purpose: Can the numbers be trusted? Rows per layer, tests, exclusions, flags and the source-to-metric funnel.
     visuals:
+      - key: kpi_source_rows
+        title: Source rows
+        visual: kpi
+        question: How many source rows were loaded, how many reached staging, and were any lost?
+        why: Reconciliation in three numbers; rows lost must be 0.
+        request: {metrics: [pipeline_raw_rows, pipeline_staged_rows, pipeline_rows_lost]}
+      - key: kpi_tests
+        title: dbt tests
+        visual: kpi
+        question: How many data tests passed, warned or failed in the last build?
+        why: Test results of the build that produced every number on this site.
+        request: {metrics: [pipeline_tests_passed, pipeline_tests_warned, pipeline_tests_failed]}
       - key: pipeline_by_layer
         title: Relations and tests by layer
         visual: column
@@ -391,14 +474,12 @@ products:
         why: Six ordered layers from raw to ops.
         request: {metrics: [pipeline_relation_rows, pipeline_tests_passed, pipeline_tests_warned, pipeline_tests_failed],
                   dimensions: [pipeline_layer]}
-      - key: pipeline_nodes
-        title: Relations of the last build
+      - key: source_reconciliation
+        title: Source reconciliation
         visual: table
-        question: For each relation, rows in, rows out, eligible, excluded and test results?
-        why: The audit table; exact numbers per relation.
-        request: {metrics: [pipeline_relation_rows, pipeline_input_rows, pipeline_eligible_rows, pipeline_excluded_rows,
-                            pipeline_tests_passed, pipeline_tests_warned, pipeline_tests_failed],
-                  dimensions: [pipeline_node], limit: 200}
+        question: Does every raw row reach staging?
+        why: Raw, staged and lost rows per source table; rows lost must be 0.
+        request: {metrics: [pipeline_raw_rows, pipeline_staged_rows, pipeline_rows_lost], dimensions: [source_table]}
       - key: pipeline_warnings
         title: Data-quality warnings
         visual: horizontal_bar
@@ -406,24 +487,47 @@ products:
         why: Ranked warnings; these are documented source realities, not failures.
         request: {metrics: [pipeline_tests_warned], dimensions: [pipeline_node],
                   order_by: {by: pipeline_tests_warned, direction: desc}, limit: 10}
-      - key: source_reconciliation
-        title: Source reconciliation
+      - key: finding_ed_flags
+        title: ED source findings
+        visual: kpi
+        question: How often does an admission link contradict the ED disposition, and how often is Pyxis charted outside the stay?
+        why: Two Phase 3 findings as governed rates with their bases; both are kept and flagged, not deleted.
+        request: {metrics: [ed_hadm_disposition_mismatch_rate, ed_pyxis_outside_window_rate]}
+      - key: finding_negative_admission
+        title: Admission before arrival
+        visual: kpi
+        question: How many admitted stays record a hospital admission before ED arrival?
+        why: The third Phase 3 finding; such stays are excluded from arrival-to-admission only (negative duration).
+        request: {metrics: [tat_excluded_volume, tat_population_volume], tat_definition: ED_ARRIVAL_TO_ADMISSION}
+      - key: exclusion_rates
+        title: Exclusion rate by measure
+        visual: horizontal_bar
+        question: Which measures lose the largest share of their population to exclusions?
+        why: One rate per measure, ranked; long measure names stay readable on a horizontal axis.
+        vary: {tat_definition: [ED_ARRIVAL_TO_DEPARTURE, ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
+                                ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART,
+                                LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT,
+                                LAB_FIRST_TO_LAST_RESULT, LAB_RESULT_COLLECT_TO_AVAILABLE]}
+        request: {metrics: [tat_exclusion_rate, tat_population_volume]}
+      - key: exclusion_accounting
+        title: Eligibility accounting
         visual: table
-        question: Does every raw row reach staging?
-        why: Raw, staged and lost rows per source table; rows lost must be 0.
-        request: {metrics: [pipeline_raw_rows, pipeline_staged_rows, pipeline_rows_lost], dimensions: [source_table]}
-      - key: dq_flags
-        title: Exclusions and flags by reason
+        question: For each measure, how do population, eligible and excluded reconcile, and how many eligible rows are flagged?
+        why: population = eligible + excluded, exactly; flagged rows stay in every statistic.
+        vary: {tat_definition: [ED_ARRIVAL_TO_DEPARTURE, ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
+                                ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART,
+                                LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT,
+                                LAB_FIRST_TO_LAST_RESULT, LAB_RESULT_COLLECT_TO_AVAILABLE]}
+        request: {metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume, tat_exclusion_rate,
+                            tat_flagged_volume]}
+      - key: exclusion_reasons
+        title: Exclusions by reason
         visual: table
-        question: How many rows carry each exclusion, attribution outcome or quality flag, against which base?
-        why: Counts and rates with their bases; zero counts are listed so absence is visible.
-        request: {metrics: [dq_flagged_rows, dq_base_rows, dq_flagged_rate], dimensions: [dq_reason, dq_scope], limit: 200}
-      - key: dq_by_kind
-        title: Flagged rows by kind
-        visual: column
-        question: How do flagged rows split between scope exclusions, data exclusions, attribution outcomes and kept quality flags?
-        why: Four kinds compared directly; not a part-to-whole because one row can carry several reasons.
-        request: {metrics: [dq_flagged_rows], dimensions: [dq_reason_kind]}
+        question: Why are rows excluded from each measure?
+        why: Every exclusion carries a reason code from seed_dq_reason_codes; none is silent.
+        vary: {tat_definition: [ED_ARRIVAL_TO_ADMISSION, LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT,
+                                LAB_FIRST_TO_LAST_RESULT, LAB_RESULT_COLLECT_TO_AVAILABLE]}
+        request: {metrics: [tat_excluded_volume], dimensions: [exclusion_reason]}
       - key: funnel_ed_los
         title: ED LOS source-to-metric funnel
         visual: funnel
@@ -436,20 +540,10 @@ products:
         question: From source rows to eligible specimens, where do rows leave the lab statistic?
         why: Same lineage view for the main lab measure.
         request: {metrics: [funnel_row_count], tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [funnel_step]}
-      - key: exclusion_rates
-        title: Exclusion rate by measure
-        visual: horizontal_bar
-        question: Which measures lose the largest share of their population to exclusions?
-        why: One rate per measure, ranked; long measure names stay readable on a horizontal axis.
-        vary: {tat_definition: [ED_ARRIVAL_TO_DEPARTURE, ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
-                                ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART,
-                                LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT,
-                                LAB_FIRST_TO_LAST_RESULT, LAB_RESULT_COLLECT_TO_AVAILABLE]}
-        request: {metrics: [tat_exclusion_rate, tat_population_volume]}
       - key: lab_first_exclusion_reasons
         title: Lab first-result exclusions by reason and priority
         visual: stacked_bar
         question: Which exclusion reasons affect which priorities?
-        why: Excluded counts stacked by reason within each priority.
+        why: Excluded counts stacked by reason within each priority; a patient-attribute breakdown, so small cells are withheld.
         request: {metrics: [tat_excluded_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
                   dimensions: [lab_priority, exclusion_reason]}

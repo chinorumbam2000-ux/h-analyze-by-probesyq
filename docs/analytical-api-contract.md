@@ -110,7 +110,7 @@ With `compare_to_target: true`, each target-comparable statistic in each row get
 
 | Tier (`data_tier.code`) | Label | Public export |
 |---|---|---|
-| `open_demo` | Open MIMIC demo · illustrative sample | allowed |
+| `open_demo` | Open MIMIC demo · Illustrative sample | allowed |
 | `synthetic_fixture` | Synthetic test fixture · not real data | allowed (tests) |
 | `credentialed_full` | Credentialed MIMIC-IV · local analysis only | **never** (`not_public`) |
 
@@ -121,10 +121,20 @@ Every value cell has a `status`:
 | `ok` | value shown | both |
 | `below_display_min_n` | value shown, flagged unstable (median / mean n < 10, P90 n < 30) | internal |
 | `withheld_below_display_min_n` | value withheld (same rule) | public |
-| `suppressed_small_cell` | value and n withheld, `display: "<11"`: 1–10 records, or a rate whose numerator is 1–10 | public, patient-derived metrics |
+| `suppressed` | withheld: exactly `{"value": null, "n": null, "status": "suppressed", "display": "Suppressed"}` | public, patient-derived metrics |
 | `no_data` | no eligible rows in the group | both |
 
-Pipeline metadata metrics (row counts of relations, test counts) are not suppressed. In public results ordered by a metric, withheld rows sort after displayed rows so their position does not reveal their value. The small-cell threshold is an H-Analyze policy ([data-policy.md](data-policy.md)). Complementary suppression is not applied (stated in `limitations` of public results).
+**Public disclosure control** ([ADR-008](adr/ADR-008-public-disclosure-control.md)):
+
+- *Primary suppression.* A patient-derived cell whose count n, or rate numerator, is 1–10 is withheld.
+- *Complementary suppression.* Further cells are withheld until no withheld count can be derived from any linear combination of published numbers: subtraction from a total, from another view of the same records, or from a filtered slice. The check is exact. Each published count is mapped to its set of workflow entities, and the withheld sets are tested against the row space of the shown sets. It runs over everything published together: one public query, one product, or the whole dashboard snapshot.
+- *One form.* Primary and complementary withheld cells look identical and carry no number, bound or numerator. No evidence object is produced for them.
+- *Ranking.* In a public result ordered by a metric, rows without a value (withheld or `no_data`) follow the ranked rows in category order. Truncation (`limit`) applies after that, so no withheld row takes a rank position.
+- *Accounting exception.* Whole-definition exclusion accounting is shown exactly and marked `"disclosure": "accounting"`. This covers `tat_population_volume`, `tat_eligible_volume`, `tat_excluded_volume`, `tat_exclusion_rate` and `funnel_row_count`, with no filter and grouped only by `exclusion_reason` / `funnel_step`. Any filter or patient-attribute grouping removes the exception.
+- Pipeline metadata metrics (row counts of relations, test counts) are not patient-derived and are not suppressed.
+- Internal results are unchanged by all of this.
+
+The threshold is an H-Analyze policy ([data-policy.md](data-policy.md)), not a data-use-agreement clause.
 
 ## 8. Result
 
@@ -146,7 +156,7 @@ Pipeline metadata metrics (row counts of relations, test counts) are not suppres
   "totals": {"values": {"...": "..."}},
   "truncated": false,
   "target": {"targets": [{"target_code": "DEMO_LAB_FIRST_STAT", "threshold": 60.0, "provenance": "demo_target", "...": "..."}], "rule": "..."},
-  "data_tier": {"code": "open_demo", "label": "Open MIMIC demo · illustrative sample", "scope_note": "..."},
+  "data_tier": {"code": "open_demo", "label": "Open MIMIC demo · Illustrative sample", "scope_note": "..."},
   "limitations": [{"source": "data_tier", "text": "..."}, {"source": "metric:tat_median_minutes", "text": "Non-additive. ..."}],
   "quality_context": {"available": true, "population": {}, "eligible": {}, "excluded": {}, "exclusion_rate": {},
                       "flagged_eligible": {}, "exclusion_reasons": [{"reason": "point_of_care_like", "value": 1269}],
@@ -164,7 +174,7 @@ Pipeline metadata metrics (row counts of relations, test counts) are not suppres
 | `rows[].quality` | Per-group population / eligible / excluded / exclusion rate / flagged, from the source's registered quality metrics; omitted for groupings where it is meaningless (target status, exclusion reason, duration band). |
 | `totals` | The same metrics over all groups (same filters), **recomputed from detail rows**, not summed from the groups. `null` for metrics only meaningful per stage or funnel step. |
 | `sample_size` | n of each metric over all groups. |
-| `quality_context` | For TAT metrics: population, eligible, excluded, exclusion rate, flagged-but-kept rows and exclusion reasons for this definition and filters, plus the definition's kept quality flags (whole definition). For other sources: `{"available": false}`. |
+| `quality_context` | For TAT metrics, internal: population, eligible, excluded, exclusion rate, flagged-but-kept rows and exclusion reasons for this definition and filters, plus the definition's kept quality flags. Public: the same block for the **whole definition** only (`"scope": "whole_definition"`, no per-filter breakdown, no quality flags), so a filtered view never publishes a small filtered exclusion count. For other sources: `{"available": false}`. |
 | `limitations` | Tier scope note, the definition's known limitation, each metric's and dimension's limitations, and the disclosure limitation for public results. |
 | `interpretation` | What may and may not be concluded from the result. |
 
@@ -178,7 +188,7 @@ Pipeline metadata metrics (row counts of relations, test counts) are not suppres
  "comparison": {"target_code": "DEMO_LAB_FIRST_STAT", "status": "approaching_target", "gap": -1.0, "...": "..."},
  "dimensions": {"lab_priority": "STAT"}, "filters": {}, "sample_size": 5257, "stability": "ok",
  "quality_context": {"population": "11,122", "eligible": "9,202", "excluded": "1,920", "exclusion_rate": "17.3%", "flagged_eligible": "12"},
- "limitations": ["..."], "data_tier": "Open MIMIC demo · illustrative sample", "source_query_id": "q_74683bef74164a58"}
+ "limitations": ["..."], "data_tier": "Open MIMIC demo · Illustrative sample", "source_query_id": "q_74683bef74164a58"}
 ```
 
 A future analyst may only state findings that are evidence objects, citing `source_query_id`. Withheld and missing cells produce no evidence. Credentialed results are never sent to an external LLM service.
@@ -211,7 +221,8 @@ Every rejection is `{"error": {"code", "message", "details"}}`; the CLI exits wi
 | `invalid_order` | `order_by` not a requested metric or dimension, or a bad direction |
 | `invalid_limit` | `limit` not an integer in 1–1000 |
 | `target_not_available` | `compare_to_target` on a non-TAT request |
-| `not_public` | A non-public metric or tier requested with `audience: public` or exported |
+| `not_public` | A non-public metric or tier requested with `audience: public` or exported, or a public-safety scan finding |
+| `disclosure_audit_failed` | A public output could not be made safe by complementary suppression (nothing is published) |
 | `warehouse_unavailable` | The target's warehouse has not been built, or mixes tiers |
 
 ## 12. Examples (CLI, open demo)

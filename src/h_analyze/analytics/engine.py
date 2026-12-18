@@ -4,7 +4,8 @@
                    -> resolve the governed source relation and eligibility scope
                    -> compile ONE parameterized SELECT from registry specs
                    -> execute on a read-only connection
-                   -> apply targets and the disclosure policy
+                   -> apply targets and the disclosure policy (public: primary suppression,
+                      then complementary suppression audited by analytics/disclosure.py)
                    -> structured, JSON-compatible result (docs/analytical-api-contract.md)
 
 What reaches SQL text comes from the registry only: identifiers that passed the registry's
@@ -117,6 +118,39 @@ class ValidatedRequest:
     quality_metrics: list[Metric] = field(default_factory=list)
 
 
+@dataclass(eq=False)
+class CellRef:
+    """One published patient-derived cell, as the public disclosure audit sees it (ADR-008).
+
+    In memory only, never serialised: the audit reads the entity sets behind the cell from
+    the warehouse and may withhold the cell. `exempt` marks whole-definition accounting,
+    which is published exactly and never withheld; `lines` names the within-result lines
+    (a 1-D breakdown, or one row or column of a 2-D one) the cell belongs to.
+    """
+
+    cell: dict[str, Any]
+    metric: Metric
+    vr: ValidatedRequest
+    dims: tuple[Dimension, ...]
+    key: tuple[Any, ...]
+    exempt: bool
+    lines: tuple[tuple[Any, ...], ...] = ()
+
+
+@dataclass(eq=False)
+class QueryRun:
+    """A computed result before public ordering and truncation (finalize)."""
+
+    vr: ValidatedRequest
+    result: dict[str, Any]
+    order_keys: list[tuple[Any, ...]]
+    limit: int
+    refs: list[CellRef] = field(default_factory=list)
+    # How costly withholding this run's cells is for complementary suppression: the audit
+    # withholds cells of low-priority runs (filter slices) before high-priority ones (headlines).
+    priority: int = 1
+
+
 @dataclass
 class CompiledQuery:
     sql: str
@@ -173,8 +207,13 @@ class AnalyticsEngine:
         self.calendar_terms = set(policy["calendar"]["forbidden_terms"])
         self.calendar_message = " ".join(policy["calendar"]["message"].split())
         self.limits = policy["request_limits"]
-        self.min_cell = int(policy["disclosure"]["public_min_cell_size"])
-        self.suppressed_display = policy["disclosure"]["suppressed_display"]
+        disclosure = policy["disclosure"]
+        self.min_cell = int(disclosure["public_min_cell_size"])
+        self.suppressed_display = disclosure["suppressed_display"]
+        self.suppressed_status = disclosure["suppressed_status"]
+        self.accounting_metrics = set(disclosure["accounting"]["metrics"])
+        self.accounting_dimensions = set(disclosure["accounting"]["dimensions"])
+        self._public_quality: dict[str | None, tuple[dict[str, Any], list[CellRef]]] = {}
 
     # ------------------------------------------------------------------ lifecycle
     def close(self) -> None:
@@ -405,7 +444,7 @@ class AnalyticsEngine:
         col = f"f.{_ident(dim.columns[src.key])}"
         alias = f"d{i}"
         if dim.computed == "duration_bin":
-            edges = self.registry.duration_bin_edges
+            edges = dim.bin_edges or self.registry.duration_bin_edges
             parts = [f"when {col} is null then null"]
             parts += [f"when {col} < {_num_literal(hi)} then {_num_literal(lo)}"
                       for lo, hi in zip(edges, edges[1:], strict=False)]
@@ -468,7 +507,7 @@ class AnalyticsEngine:
         return value, n, k
 
     def _compile(self, vr: ValidatedRequest, *, dimensions: list[Dimension] | None = None,
-                 with_order: bool = True) -> CompiledQuery:
+                 with_order: bool = True, unlimited: bool = False) -> CompiledQuery:
         dims = vr.dimensions if dimensions is None else dimensions
         src = vr.source
         q = _Sql()
@@ -523,24 +562,18 @@ class AnalyticsEngine:
                 order: list[str] = []
                 ob = vr.request.order_by
                 if ob and ob.by in vr.request.metrics:
+                    # Public results move withheld rows after the shown ones in finalize(),
+                    # ordered by category, so a withheld value never reveals its rank.
                     i = vr.request.metrics.index(ob.by)
-                    m = vr.metrics[i]
-                    if vr.request.audience == "public" and m.disclosure == "patient_derived":
-                        # A withheld cell must not reveal its rank: public rows that will be
-                        # suppressed or withheld sort after every displayed row.
-                        floor = int(max(self.min_cell, m.min_n_display))
-                        hidden = f"(m{i}_n > 0 and m{i}_n < {floor})"
-                        if m.aggregation == "rate" or m.numerator_is_count:
-                            hidden += f" or (m{i}_k > 0 and m{i}_k < {int(self.min_cell)})"
-                        order.append(f"case when {hidden} then 1 else 0 end")
                     order.append(f"m{i}_value {ob.direction} nulls last")
                 elif ob:
                     j = [d.key for d in dims].index(ob.by)
                     order.append(f"d{j}_order {ob.direction} nulls last")
                 order += [f"d{i}_order nulls last, d{i}_value nulls last" for i in range(len(dims))]
                 sql.append("order by " + ", ".join(order))
-            sql.append("limit ?")
-            params.append(limit + 1)
+            if not unlimited:
+                sql.append("limit ?")
+                params.append(limit + 1)
         return CompiledQuery(sql="\n".join(sql), params=params, dimensions=list(dims),
                              metrics=vr.metrics, quality_metrics=qms, limit=limit)
 
@@ -555,7 +588,19 @@ class AnalyticsEngine:
             return f"{value * 100:.1f}%"
         return f"{int(value):,}"
 
-    def _cell(self, m: Metric, value: Any, n: Any, k: Any, audience: str) -> dict[str, Any]:
+    def suppressed_cell(self) -> dict[str, Any]:
+        """The one public form of a withheld cell, primary or complementary (ADR-008)."""
+        return {"value": None, "n": None, "status": self.suppressed_status,
+                "display": self.suppressed_display}
+
+    def is_accounting(self, vr: ValidatedRequest, m: Metric,
+                      dims: list[Dimension] | tuple[Dimension, ...]) -> bool:
+        """Whole-definition pipeline accounting: public, unfiltered, no patient-attribute grouping."""
+        return (vr.request.audience == "public" and m.key in self.accounting_metrics
+                and not vr.filters and all(d.key in self.accounting_dimensions for d in dims))
+
+    def _cell(self, m: Metric, value: Any, n: Any, k: Any, audience: str, *,
+              accounting: bool = False) -> dict[str, Any]:
         value, n, k = to_json_value(value), to_json_value(n), to_json_value(k)
         n = int(n) if n is not None else 0
         cell: dict[str, Any] = {"value": value, "n": n, "status": "ok"}
@@ -563,11 +608,10 @@ class AnalyticsEngine:
             cell["status"] = "no_data"
         elif m.min_n_display and n < m.min_n_display:
             cell["status"] = "below_display_min_n"
-        if audience == "public" and m.disclosure == "patient_derived":
+        if audience == "public" and m.disclosure == "patient_derived" and not accounting:
             small = 0 < n < self.min_cell or (k is not None and 0 < int(k) < self.min_cell)
             if small:
-                return {"value": None, "n": None, "status": "suppressed_small_cell",
-                        "display": self.suppressed_display}
+                return self.suppressed_cell()
             if cell["status"] == "below_display_min_n":
                 cell["value"] = None
                 cell["status"] = "withheld_below_display_min_n"
@@ -575,13 +619,15 @@ class AnalyticsEngine:
             "-" if cell["status"] in ("no_data", "withheld_below_display_min_n") else "")
         if m.type == "count" and cell["value"] is not None:
             cell["value"] = int(cell["value"])
+        if accounting:
+            cell["disclosure"] = "accounting"
         return cell
 
     def _dimension_label(self, d: Dimension, value: Any, label: Any) -> str:
         if value is None:
             return d.null_label
         if d.computed == "duration_bin":
-            edges = list(self.registry.duration_bin_edges)
+            edges = list(d.bin_edges or self.registry.duration_bin_edges)
             lo = float(value)
             nxt = [e for e in edges if e > lo]
             fmt = lambda x: f"{x:g}"  # noqa: E731
@@ -602,7 +648,8 @@ class AnalyticsEngine:
                         seg[seg_name] = values[0]
         return seg
 
-    def _format_row(self, vr: ValidatedRequest, cq: CompiledQuery, raw: dict[str, Any]) -> dict[str, Any]:
+    def _format_row(self, vr: ValidatedRequest, cq: CompiledQuery, raw: dict[str, Any],
+                    refs: list[CellRef] | None = None, line_tag: object | None = None) -> dict[str, Any]:
         aud = vr.request.audience
         dims = {}
         for i, d in enumerate(cq.dimensions):
@@ -610,41 +657,78 @@ class AnalyticsEngine:
             if d.computed == "duration_bin" and value is not None:
                 value = int(value) if float(value).is_integer() else value
             dims[d.key] = {"value": value, "label": self._dimension_label(d, value, raw[f"d{i}_label"])}
-        values = {m.key: self._cell(m, raw[f"m{i}_value"], raw[f"m{i}_n"], raw.get(f"m{i}_k"), aud)
-                  for i, m in enumerate(cq.metrics)}
+        key = tuple(raw[f"d{i}_value"] for i in range(len(cq.dimensions)))
+        values = {}
+        for i, m in enumerate(cq.metrics):
+            acc = self.is_accounting(vr, m, cq.dimensions)
+            cell = self._cell(m, raw[f"m{i}_value"], raw[f"m{i}_n"], raw.get(f"m{i}_k"), aud, accounting=acc)
+            values[m.key] = cell
+            if refs is not None and m.disclosure == "patient_derived":
+                lines: tuple[tuple[Any, ...], ...] = ()
+                if line_tag is not None and len(key) == 1:
+                    lines = ((line_tag, m.key, -1, None),)
+                elif line_tag is not None and len(key) == 2:
+                    lines = ((line_tag, m.key, 0, key[0]), (line_tag, m.key, 1, key[1]))
+                refs.append(CellRef(cell, m, vr, tuple(cq.dimensions), key, acc, lines))
         row: dict[str, Any] = {"dimensions": dims, "values": values}
-        if cq.quality_metrics:
+        if cq.quality_metrics and aud != "public":
             row["quality"] = {
                 m.key: self._cell(m, raw[f"q{i}_value"], raw[f"q{i}_n"], raw.get(f"q{i}_k"), aud)
                 for i, m in enumerate(cq.quality_metrics)}
         if vr.request.compare_to_target:
-            defn_targets = [t for t in self.targets() if t.tat_definition_code == vr.param_value]
-            target = resolve_target(defn_targets, self._segment(vr, {k: v["value"] for k, v in dims.items()}))
-            labels = self.registry.policy["targets"]["status_labels"]
-            row["target"] = {m.key: evaluate(values[m.key]["value"], target, labels)
-                             for m in cq.metrics if m.target_comparable}
+            row["target"] = self._row_target(vr, row)
         return row
+
+    def _row_target(self, vr: ValidatedRequest, row: dict[str, Any]) -> dict[str, Any]:
+        defn_targets = [t for t in self.targets() if t.tat_definition_code == vr.param_value]
+        target = resolve_target(defn_targets,
+                                self._segment(vr, {k: v["value"] for k, v in row["dimensions"].items()}))
+        labels = self.registry.policy["targets"]["status_labels"]
+        return {m.key: evaluate(row["values"][m.key]["value"], target, labels)
+                for m in vr.metrics if m.target_comparable}
 
     # ------------------------------------------------------------------ public API
     def query(self, request: dict[str, Any] | QueryRequest) -> dict[str, Any]:
-        """Run one governed request and return the structured result (contract §Result)."""
+        """Run one governed request and return the structured result (contract §Result).
+
+        A public request is protected on its own: primary and complementary suppression are
+        applied to this one result before it is ordered and truncated.
+        """
+        run = self.run(request)
+        if run.vr.request.audience == "public":
+            from h_analyze.analytics.disclosure import protect
+
+            protect(self, [run])
+        return self.finalize(run)
+
+    def run(self, request: dict[str, Any] | QueryRequest) -> QueryRun:
+        """Compute a result. Public runs keep every row (no truncation yet) and record the
+        cells the disclosure audit must see; call disclosure.protect() and then finalize()."""
         vr = self.validate(request)
         tier = self.data_tier()
-        if vr.request.audience == "public" and not tier["public_export_allowed"]:
+        public = vr.request.audience == "public"
+        if public and not tier["public_export_allowed"]:
             raise AnalyticsError("not_public", f"Results of tier {tier['code']} are never served publicly.")
-        cq = self._compile(vr)
+        refs: list[CellRef] | None = [] if public else None
+        line_tag = object()
+        cq = self._compile(vr, unlimited=public)
         raw_rows = self._execute(cq)
-        truncated = len(raw_rows) > cq.limit
-        rows = [self._format_row(vr, cq, r) for r in raw_rows[: cq.limit]]
+        truncated = False
+        if not public:
+            truncated = len(raw_rows) > cq.limit
+            raw_rows = raw_rows[: cq.limit]
+        rows = [self._format_row(vr, cq, r, refs, line_tag) for r in raw_rows]
+        order_keys = [tuple((r[f"d{i}_order"] is None, str(r[f"d{i}_order"]), r[f"d{i}_value"] is None,
+                             str(r[f"d{i}_value"])) for i in range(len(cq.dimensions))) for r in raw_rows]
 
         totals = None
         if not cq.dimensions:
             totals = rows[0] if rows else None
         elif not any(m.requires_dimension for m in vr.metrics):
             tq = self._compile(vr, dimensions=[], with_order=False)
-            totals = self._format_row(vr, tq, self._execute(tq)[0])
+            totals = self._format_row(vr, tq, self._execute(tq)[0], refs)
 
-        return {
+        result = {
             "query_id": self._query_id(vr.request, tier["code"]),
             "request": vr.request.to_dict(),
             "metrics": [self.metric_metadata(m) for m in vr.metrics],
@@ -655,16 +739,14 @@ class AnalyticsEngine:
                  "values": [{"value": to_json_value(v),
                              "label": self.allowed_values(d, vr.source)[str(v)][1]} for v in values]}
                 for d, values in vr.filters],
-            "sample_size": ({m.key: {"n": totals["values"][m.key]["n"],
-                                     "display": self._n_display(totals["values"][m.key])}
-                             for m in vr.metrics} if totals else None),
+            "sample_size": None,
             "rows": rows,
             "totals": totals,
             "truncated": truncated,
             "target": self._target_block(vr),
             "data_tier": {k: tier[k] for k in ("code", "label", "scope_note")},
             "limitations": self._limitations(vr, tier),
-            "quality_context": self._quality_context(vr),
+            "quality_context": self._quality_context(vr, refs),
             "interpretation": {
                 "metric_types": {t: self.registry.interpretation[t]
                                  for t in sorted({m.type for m in vr.metrics})},
@@ -674,9 +756,32 @@ class AnalyticsEngine:
             "audience": vr.request.audience,
             "generated_from": self.generated_from(),
         }
+        return QueryRun(vr=vr, result=result, order_keys=order_keys, limit=cq.limit, refs=refs or [])
+
+    def finalize(self, run: QueryRun) -> dict[str, Any]:
+        """Order (withheld rows last, by category), truncate and fill sample sizes and targets."""
+        res, vr = run.result, run.vr
+        if vr.request.audience == "public":
+            rows = res["rows"]
+            ob = vr.request.order_by
+            if ob and ob.by in vr.request.metrics:
+                shown = [i for i, r in enumerate(rows) if r["values"][ob.by]["value"] is not None]
+                hidden = sorted((i for i, r in enumerate(rows) if r["values"][ob.by]["value"] is None),
+                                key=lambda i: run.order_keys[i])
+                rows = [rows[i] for i in shown + hidden]
+            res["truncated"] = len(rows) > run.limit
+            res["rows"] = rows[: run.limit]
+            if vr.request.compare_to_target:
+                for row in [*res["rows"], *([res["totals"]] if res["totals"] else [])]:
+                    row["target"] = self._row_target(vr, row)
+        totals = res["totals"]
+        res["sample_size"] = ({m.key: {"n": totals["values"][m.key]["n"],
+                                       "display": self._n_display(totals["values"][m.key])}
+                               for m in vr.metrics} if totals else None)
+        return res
 
     def _n_display(self, cell: dict[str, Any]) -> str:
-        if cell["status"] == "suppressed_small_cell":
+        if cell["status"] == self.suppressed_status:
             return self.suppressed_display
         return f"{cell['n']:,}" if cell["n"] is not None else "-"
 
@@ -725,36 +830,61 @@ class AnalyticsEngine:
             unique.setdefault((x["source"], x["text"]), x)
         return list(unique.values())
 
-    def _quality_context(self, vr: ValidatedRequest) -> dict[str, Any]:
-        """Eligible / excluded / flags for the same definition and filters, from registry metrics."""
+    def _quality_context(self, vr: ValidatedRequest, refs: list[CellRef] | None = None) -> dict[str, Any]:
+        """Eligible / excluded / flags for the same definition, from registry metrics.
+
+        Internal: for this request's filters, with kept quality flags by reason. Public: always
+        the whole definition (exact accounting plus the flagged count, which follows the
+        small-cell rule); exclusion context is never broken down by a filter in public output.
+        """
         src = vr.source
         if not src.quality_metrics:
             return {"available": False,
                     "note": "Eligibility and exclusion context applies to TAT metrics only."}
+        if vr.request.audience == "public":
+            if vr.param_value not in self._public_quality:
+                qrefs: list[CellRef] = []
+                self._public_quality[vr.param_value] = (self._quality_block(vr, qrefs), qrefs)
+            block, qrefs = self._public_quality[vr.param_value]
+            if refs is not None:
+                refs.extend(qrefs)
+            return block
+        return self._quality_block(vr, None)
+
+    def _quality_block(self, vr: ValidatedRequest, refs: list[CellRef] | None) -> dict[str, Any]:
         reg = self.registry
+        src = vr.source
+        public = vr.request.audience == "public"
         sub = replace(vr, dimensions=[], quality_metrics=[],
                       metrics=[reg.metrics[k] for k in src.quality_metrics],
-                      request=replace(vr.request, compare_to_target=False, order_by=None, limit=None))
+                      filters=[] if public else vr.filters,
+                      request=replace(vr.request, compare_to_target=False, order_by=None, limit=None,
+                                      filters=() if public else vr.request.filters,
+                                      dimensions=(), metrics=tuple(src.quality_metrics)))
         oq = self._compile(sub)
-        overall = self._format_row(sub, oq, self._execute(oq)[0])["values"]
+        overall = self._format_row(sub, oq, self._execute(oq)[0], refs)["values"]
 
         reasons_dim = reg.dimensions["exclusion_reason"]
-        rv = replace(sub, metrics=[reg.metrics["tat_excluded_volume"]], dimensions=[reasons_dim])
+        excluded = reg.metrics["tat_excluded_volume"]
+        rv = replace(sub, metrics=[excluded], dimensions=[reasons_dim],
+                     request=replace(sub.request, metrics=(excluded.key,), dimensions=(reasons_dim.key,)))
         rq = self._compile(rv, with_order=False)
         reasons = []
         for r in self._execute(rq):
             if r["d0_value"] is None:
                 continue
-            cell = self._cell(reg.metrics["tat_excluded_volume"], r["m0_value"], r["m0_n"], None,
-                              vr.request.audience)
-            if cell["value"] == 0:
+            acc = self.is_accounting(rv, excluded, [reasons_dim])
+            cell = self._cell(excluded, r["m0_value"], r["m0_n"], None, vr.request.audience, accounting=acc)
+            if refs is not None:
+                refs.append(CellRef(cell, excluded, rv, (reasons_dim,), (r["d0_value"],), acc))
+            if r["m0_value"] == 0:
                 continue
             reasons.append({"reason": r["d0_value"], "label": r["d0_label"], **cell})
 
         flags = []
         dq_scope = reg.dimensions["dq_scope"]
         dq_src = reg.sources["ops_data_quality_flags"]
-        if vr.param_value in self.allowed_values(dq_scope, dq_src):
+        if not public and vr.param_value in self.allowed_values(dq_scope, dq_src):
             fv = ValidatedRequest(
                 request=replace(vr.request, metrics=("dq_flagged_rows", "dq_base_rows"), tat_definition=None,
                                 dimensions=("dq_reason",), filters=(), compare_to_target=False,
@@ -768,8 +898,17 @@ class AnalyticsEngine:
                 flags.append({"reason": row["dimensions"]["dq_reason"]["value"],
                               "flagged": row["values"]["dq_flagged_rows"],
                               "base": row["values"]["dq_base_rows"]})
+        if public:
+            scope_note = ("Whole-definition context: population, eligible, excluded and reasons are "
+                          "pipeline accounting, shown exactly; flagged_eligible follows the small-cell "
+                          "rule. Public results do not break exclusion context down by filter.")
+        else:
+            scope_note = ("Population, eligible, excluded and reasons use this request's definition "
+                          "and filters. quality_flags are whole-definition counts (not filtered). "
+                          "quality_flags lists kept flags only; flagged rows stay in every statistic.")
         return {
             "available": True,
+            "scope": "whole_definition" if public else "request_filters",
             "population": overall["tat_population_volume"],
             "eligible": overall["tat_eligible_volume"],
             "excluded": overall["tat_excluded_volume"],
@@ -777,10 +916,95 @@ class AnalyticsEngine:
             "flagged_eligible": overall["tat_flagged_volume"],
             "exclusion_reasons": reasons,
             "quality_flags": flags,
-            "scope_note": ("Population, eligible, excluded and reasons use this request's definition "
-                           "and filters. quality_flags are whole-definition counts (not filtered). "
-                           "quality_flags lists kept flags only; flagged rows stay in every statistic."),
+            "scope_note": scope_note,
         }
+
+    # ------------------------------------------------------------------ disclosure audit support
+    def _statement_specs(self, m: Metric) -> list[tuple[str, tuple[Condition, ...], tuple[str, ...], bool]]:
+        """(quantity, conditions, extra SQL predicates, distinct) of each count a published
+        cell of `m` reveals: its n, and for a rate its numerator k (= value x n)."""
+        v = f"f.{_ident(m.value_field)} is not null" if m.value_field else None
+        a = m.aggregation
+        if m.sample_size != "rows":
+            return []
+        if a == "count":
+            return [("n", m.scope, (), False)]
+        if a == "count_distinct":
+            return [("n", m.scope, (), True)]
+        if a in ("quantile", "mean") or (a == "sum" and m.type != "count"):
+            return [("n", m.scope, (v,) if v else (), False)]
+        if a == "rate":
+            return [("n", m.scope, (), False), ("k", (*m.scope, *m.numerator), (), False)]
+        if a == "ratio_of_sums" and not m.numerator_is_count:
+            return [("n", m.scope, (), False)]
+        return []
+
+    def entity_statements(self, vr: ValidatedRequest, dims: tuple[Dimension, ...],
+                          metrics: list[Metric]) -> dict[tuple[Any, ...], dict[tuple[str, str], list[int]]]:
+        """For each group (raw dimension values): the entity ids behind each count a public
+        cell reveals, keyed (metric, quantity). For the disclosure audit only; never returned
+        to a caller. Entities are the source's entity_key (ED stay, specimen, result row)."""
+        src = vr.source
+        if not src.entity_key:
+            raise AnalyticsError("not_public", f"{src.key} cells cannot be disclosure-audited.",
+                                 {"source": src.key})
+        eid = f"f.{_ident(src.entity_key)}"
+        q = _Sql()
+        joins: list[str] = []
+        dim_exprs: dict[str, tuple[str, str, str]] = {}
+        used = list(dims) + [d for d, _ in vr.filters if d not in dims]
+        for i, d in enumerate(used):
+            dim_exprs[d.key] = self._dimension_sql(i, d, src, q, joins)
+        join_params = q.params
+        q.params = []
+        select = [f"{dim_exprs[d.key][0]} as d{i}_value" for i, d in enumerate(dims)]
+        columns: dict[tuple[Any, ...], str] = {}
+        wanted: dict[tuple[str, str], str] = {}
+        for m in metrics:
+            specs = self._statement_specs(m)
+            if not specs:
+                raise AnalyticsError("not_public", f"{m.key} cells cannot be disclosure-audited.",
+                                     {"metric": m.key})
+            for quantity, conds, extra, distinct in specs:
+                sig = (conds, extra, distinct)
+                if sig not in columns:
+                    alias = f"s{len(columns)}"
+                    parts = [q.cond(c) for c in conds] + list(extra)
+                    expr = f"list({'distinct ' if distinct else ''}{eid})"
+                    if parts:
+                        expr += f" filter (where {' and '.join(parts)})"
+                    select.append(f"{expr} as {alias}")
+                    columns[sig] = alias
+                wanted[(m.key, quantity)] = columns[sig]
+        select_params = q.params
+        q.params = []
+        where: list[str] = []
+        if src.parameter:
+            where.append(f"f.{_ident(src.parameter.column)} = ?")
+            q.params.append(vr.param_value)
+        for d, values in vr.filters:
+            where.append(f"{dim_exprs[d.key][0]} in ({', '.join('?' for _ in values)})")
+            q.params += values
+        if any(d.eligible_only for d in dims):
+            where.append("f.is_tat_eligible is true")
+        sql = [f"select {', '.join(select)}", f"from {_relation(src.relation)} f", *joins]
+        if where:
+            sql.append("where " + " and ".join(where))
+        if dims:
+            sql.append("group by all")
+        out: dict[tuple[Any, ...], dict[tuple[str, str], list[int]]] = {}
+        for r in self._fetch("\n".join(sql), select_params + join_params + q.params):
+            key = tuple(r[f"d{i}_value"] for i in range(len(dims)))
+            out[key] = {k: list(r[alias] or []) for k, alias in wanted.items()}
+        return out
+
+    def entity_universe(self, vr: ValidatedRequest) -> str:
+        """The entity type a source's rows count (ED_VISIT, LAB_SPECIMEN, LAB_RESULT)."""
+        wt = vr.workflow_type or vr.source.workflow_type
+        if not wt:
+            raise AnalyticsError("not_public", f"{vr.source.key} has no entity type.",
+                                 {"source": vr.source.key})
+        return wt
 
 
 def describe_sql(cq: CompiledQuery) -> str:

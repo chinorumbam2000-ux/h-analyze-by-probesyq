@@ -15,11 +15,14 @@ version: 1
 # always computed from detail rows at query time, never from a pre-aggregated table.
 # `parameter` is a request field the caller MUST give (one TAT definition or one pathway
 # per statistic); its allowed values come from the warehouse. `workflow_type` fixes the
-# workflow type for dimension checks.
+# workflow type for dimension checks. `entity_key` names the workflow entity (ED stay,
+# specimen, result row) a detail row belongs to; the public disclosure audit counts entities
+# through it, so the same stay is recognised across facts (ADR-008).
 sources:
   fct_turnaround_times:
     relation: main_core.fct_turnaround_times
     detail: true
+    entity_key: workflow_id
     grain: one row per in-population workflow x TAT definition
     parameter: {name: tat_definition, column: tat_definition_code, lookup: tat_definitions}
     quality_metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume,
@@ -27,21 +30,25 @@ sources:
   fct_workflow_stage_durations:
     relation: main_core.fct_workflow_stage_durations
     detail: true
+    entity_key: workflow_id
     grain: one row per pathway workflow x stage
     parameter: {name: pathway, column: pathway_code, lookup: pathways}
   fct_ed_visits:
     relation: main_core.fct_ed_visits
     detail: true
+    entity_key: stay_id
     grain: one row per ED stay
     workflow_type: ED_VISIT
   fct_lab_specimens:
     relation: main_core.fct_lab_specimens
     detail: true
+    entity_key: specimen_id
     grain: one row per lab specimen
     workflow_type: LAB_SPECIMEN
   fct_lab_results:
     relation: main_core.fct_lab_results
     detail: true
+    entity_key: labevent_id
     grain: one row per lab result row
     workflow_type: LAB_RESULT
   ops_tat_population_funnel:
@@ -470,6 +477,40 @@ metrics:
     disclosure: patient_derived
     public_demo_allowed: true
 
+  - key: ed_hadm_disposition_mismatch_rate
+    display_name: Stays with an admission link but a non-admitted disposition
+    type: rate
+    source: fct_ed_visits
+    aggregation: rate
+    scope: [{column: has_hadm_id, op: is_true}]
+    numerator: [{column: is_hadm_disposition_mismatch, op: is_true}]
+    unit: share
+    description: >-
+      Share of ED stays carrying a hospital admission id whose ED disposition is not ADMITTED
+      (or the reverse). A documented source reality (Phase 3 warning), kept and flagged.
+    exclusions: Stays without an admission id.
+    limitations:
+      - The mismatch is reported, not corrected; disposition stays as recorded.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
+  - key: ed_pyxis_outside_window_rate
+    display_name: Stays with Pyxis rows charted outside the stay
+    type: rate
+    source: fct_ed_visits
+    aggregation: rate
+    scope: [{column: n_pyxis_rows, op: gt, value: 0}]
+    numerator: [{column: n_pyxis_rows_outside_stay, op: gt, value: 0}]
+    unit: share
+    description: >-
+      Share of ED stays with Pyxis rows whose charting time falls outside the ED stay window
+      (Phase 3 warning). Those rows are not counted as in-stay medication charting.
+    exclusions: Stays without Pyxis rows.
+    limitations:
+      - Counts stays, not Pyxis rows. Out-of-window rows are excluded from the first-Pyxis milestone.
+    disclosure: patient_derived
+    public_demo_allowed: true
+
   # ---------------------------------------------------------------- D. lab
   - key: lab_specimen_volume
     display_name: Lab specimens
@@ -581,7 +622,7 @@ metrics:
     limitations:
       - Describes this build's data only.
     disclosure: patient_derived
-    public_demo_allowed: true
+    public_demo_allowed: false  # aggregated ops rows cannot be entity-audited (ADR-008)
 
   - key: dq_base_rows
     display_name: Base rows
@@ -595,7 +636,7 @@ metrics:
     limitations:
       - Bases differ by scope; do not add bases across scopes.
     disclosure: patient_derived
-    public_demo_allowed: true
+    public_demo_allowed: false  # aggregated ops rows cannot be entity-audited (ADR-008)
 
   - key: dq_flagged_rate
     display_name: Data-quality flag rate
@@ -612,7 +653,7 @@ metrics:
     limitations:
       - Group by reason and scope; a rate pooled across scopes mixes different bases.
     disclosure: patient_derived
-    public_demo_allowed: true
+    public_demo_allowed: false  # aggregated ops rows cannot be entity-audited (ADR-008)
 
   - key: pipeline_raw_rows
     display_name: Raw rows

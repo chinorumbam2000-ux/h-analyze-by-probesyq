@@ -19,9 +19,9 @@ The model behind it is described in [ADR-006](adr/ADR-006-analytical-model.md). 
 4. **Medians do not decompose.** Only sums and means of stages add up to a pathway total (§6).
 5. **No calendar analysis.** No date, weekday, week, month, quarter, season or year grouping, filter or trend on MIMIC data (ADR-002). The engine rejects any such request with `calendar_analysis_unavailable`. The only time dimensions are hour of day, shift and part of day.
 6. **Small-n display rule** (enforced by the engine): a median or mean needs n ≥ 10 and a P90 needs n ≥ 30 (`min_n_display`). Internal results below it are flagged `below_display_min_n`; public results withhold the value.
-7. **Small-cell rule for public output:** patient-derived cells with 1 to 10 records are withheld and shown as `<11` ([data-policy.md](data-policy.md)).
+7. **Small-cell rule for public output:** patient-derived cells with 1 to 10 records are withheld, further cells are withheld so that none can be recovered by subtraction, and every withheld cell reads "Suppressed" ([data-policy.md](data-policy.md), [ADR-008](adr/ADR-008-public-disclosure-control.md)).
 8. **Targets are labelled.** A `demo_target` is shown as "Demo target". It is illustrative and has no clinical or regulatory standing.
-9. **Every number carries its tier.** Every result carries `data_tier` with its label ("Open MIMIC demo · illustrative sample"). Demo values describe a 100-patient open sample, not BIDMC operations.
+9. **Every number carries its tier.** Every result carries `data_tier` with its label ("Open MIMIC demo · Illustrative sample"). Demo values describe a 100-patient open sample, not BIDMC operations.
 
 ---
 
@@ -68,9 +68,10 @@ A dimension applies to a metric only where the registry says so: its source must
 | `care_unit_attribution` | Care-unit attribution | `fct_turnaround_times`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `attributed`, `no_matching_transfer`, `ambiguous_care_unit_match` | yes | - |
 | `result_completeness` | Result completeness | `fct_turnaround_times`, `fct_lab_specimens` | workflow types LAB_SPECIMEN; only LAB_COLLECT_TO_FIRST_RESULT | `complete`, `partial`, `none` | yes | For TAT, only meaningful for first result; last result and spread exclude incomplete sets. |
 | `workflow_stage` | Workflow stage | `fct_workflow_stage_durations` | all listed sources | `main_core.dim_workflow_stage` | yes | - |
-| `exclusion_reason` | Exclusion reason | `fct_turnaround_times` | all listed sources | `main_config.seed_dq_reason_codes` | yes | - |
+| `exclusion_reason` | Exclusion reason | `fct_turnaround_times` | all listed sources | `point_of_care_like`, `missing_start_timestamp`, `missing_end_timestamp`, `incomplete_result_set`, `negative_duration`, `ambiguous_stay_match`, `ambiguous_care_unit_match`, `zero_duration`, `exceeds_review_threshold`, `partial_results_missing_storetime`, `duplicate_specimen_item`, `pyxis_outside_stay_window`, `hadm_disposition_mismatch` | yes | - |
 | `target_status` | Target status | `fct_turnaround_times` | all listed sources | `within_target`, `approaching_target`, `outside_target`, `excluded`, `no_target` | yes | - |
 | `duration_bin` | Duration band | `fct_turnaround_times` | all listed sources | bands: 0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440+ min | no | Only eligible rows have a duration, so grouping by band drops excluded rows. |
+| `duration_band` | Duration band (coarse) | `fct_turnaround_times` | all listed sources | bands: 0, 120, 240, 360, 480, 720+ min | no | Only eligible rows have a duration, so grouping by band drops excluded rows. |
 | `dq_reason` | Data-quality reason | `ops_data_quality_flags` | all listed sources | `main_config.seed_dq_reason_codes` | yes | - |
 | `dq_reason_kind` | Reason kind | `ops_data_quality_flags` | all listed sources | `scope_exclusion`, `data_exclusion`, `attribution`, `quality_flag` | yes | - |
 | `dq_scope` | Flag scope | `ops_data_quality_flags` | all listed sources | distinct values of the source column | yes | - |
@@ -147,11 +148,15 @@ Metric types are a closed set: **count**, **distribution** (median, P10/P25/P75/
 | `ed_admitted_share` | Admitted share | rate | rows where `is_in_admitted_population` / rows where all rows | share | - | yes |
 | `ed_first_lab_coverage_rate` | Stays with an ED lab | rate | rows where `n_attributed_lab_specimens` > 0 / rows where all rows | share | - | yes |
 | `ed_pyxis_chart_coverage_rate` | Stays with Pyxis medication charting | rate | rows where `n_pyxis_rows_within_stay` > 0 / rows where all rows | share | - | yes |
+| `ed_hadm_disposition_mismatch_rate` | Stays with an admission link but a non-admitted disposition | rate | rows where `is_hadm_disposition_mismatch` / rows where `has_hadm_id` | share | - | yes |
+| `ed_pyxis_outside_window_rate` | Stays with Pyxis rows charted outside the stay | rate | rows where `n_pyxis_rows_outside_stay` > 0 / rows where `n_pyxis_rows` > 0 | share | - | yes |
 
 - **`ed_visit_volume`**: ED stays. *Excludes:* None. *Limitations:* Volume by hour is allowed; volume by date is not (ADR-002).
 - **`ed_admitted_share`**: Share of ED stays with disposition ADMITTED and a linked hospital admission. *Excludes:* None. *Limitations:* Stays with a hadm_id but another disposition (mostly observation stays) are not counted as admitted.
 - **`ed_first_lab_coverage_rate`**: Share of ED stays with at least one specimen collected during the stay. *Excludes:* None. *Limitations:* Time-window attribution; a specimen inside two overlapping stays counts for neither.
 - **`ed_pyxis_chart_coverage_rate`**: Share of ED stays with at least one Pyxis medication record charted during the stay. *Excludes:* None. *Limitations:* Pyxis covers medications dispensed through Pyxis only. Charting is not administration.
+- **`ed_hadm_disposition_mismatch_rate`**: Share of ED stays carrying a hospital admission id whose ED disposition is not ADMITTED (or the reverse). A documented source reality (Phase 3 warning), kept and flagged. *Excludes:* Stays without an admission id. *Limitations:* The mismatch is reported, not corrected; disposition stays as recorded.
+- **`ed_pyxis_outside_window_rate`**: Share of ED stays with Pyxis rows whose charting time falls outside the ED stay window (Phase 3 warning). Those rows are not counted as in-stay medication charting. *Excludes:* Stays without Pyxis rows. *Limitations:* Counts stays, not Pyxis rows. Out-of-window rows are excluded from the first-Pyxis milestone.
 
 #### Source `main_core.fct_lab_specimens` (one row per lab specimen)
 
@@ -189,9 +194,9 @@ Metric types are a closed set: **count**, **distribution** (median, P10/P25/P75/
 
 | Key | Name | Type | Calculation | Unit | Min n | Public |
 |---|---|---|---|---|---|---|
-| `dq_flagged_rows` | Flagged rows | count | sum of `flagged_rows` where all rows | rows | - | yes |
-| `dq_base_rows` | Base rows | count | sum of `base_rows` where all rows | rows | - | yes |
-| `dq_flagged_rate` | Data-quality flag rate | rate | sum of `flagged_rows` / sum of `base_rows` where all rows | share | - | yes |
+| `dq_flagged_rows` | Flagged rows | count | sum of `flagged_rows` where all rows | rows | - | no |
+| `dq_base_rows` | Base rows | count | sum of `base_rows` where all rows | rows | - | no |
+| `dq_flagged_rate` | Data-quality flag rate | rate | sum of `flagged_rows` / sum of `base_rows` where all rows | share | - | no |
 
 - **`dq_flagged_rows`**: Rows carrying an exclusion reason, attribution outcome or quality flag. Zero counts are listed. *Excludes:* None. *Limitations:* Describes this build's data only.
 - **`dq_base_rows`**: Rows a data-quality flag is measured against. *Excludes:* None. *Limitations:* Bases differ by scope; do not add bases across scopes.

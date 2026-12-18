@@ -72,8 +72,17 @@ dist/
 .coverage
 htmlcov/
 
-# --- Node (future phases) ----------------------------------------------------------
+# --- Node / dashboard (web/) -------------------------------------------------------
 node_modules/
+# The dashboard snapshot is generated at build time (export-dashboard), never committed.
+web/public/data/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/coverage/
+*.junit.xml
+build_info.json
+*.tsbuildinfo
 
 # --- Environment files and secrets -----------------------------------------------
 .env

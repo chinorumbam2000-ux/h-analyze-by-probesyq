@@ -1,0 +1,113 @@
+name: Pages
+
+# Builds and deploys the public dashboard to GitHub Pages (ADR-009).
+#
+# Runs only after the CI workflow has succeeded for a push to main, on exactly that commit.
+# Nothing is taken from the repository except code: the open MIMIC demo is downloaded
+# (bounded retries, SHA-256 verified), the warehouse is rebuilt with dbt and tested, the
+# public snapshot is exported by the governed engine and disclosure-audited, the site is
+# built, scanned and browser-tested, and only then deployed. If any step fails (including a
+# PhysioNet outage), nothing is deployed and the previous site stays as it was: no stale or
+# hand-made data is ever published. No secrets are used.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+  PYTHONUTF8: "1"
+  H_ANALYZE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  build:
+    name: build, test and scan the public site
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.H_ANALYZE_SHA }}
+      - uses: astral-sh/setup-uv@v10.4.2  # exact tag: setup-uv publishes no floating major tag
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (locked)
+        run: |
+          uv sync --locked
+          npm ci --prefix web
+
+      - name: Download open demo + verify checksums + dbt build and tests
+        run: uv run h-analyze build --target demo
+      - name: Python tests, fixture and demo (incl. disclosure audit of the export)
+        run: uv run pytest -q --junitxml=pytest.junit.xml
+      - name: Export the public snapshot (governed engine, complementary suppression, audit)
+        run: uv run h-analyze export-dashboard --target demo
+      - name: Independent public-safety scan of the snapshot
+        run: uv run h-analyze scan-public generated/dashboard --target demo --require-ids
+
+      - name: Copy snapshot into the site
+        run: node web/scripts/copy-snapshot.mjs
+      - name: Frontend typecheck and unit tests (incl. data-consistency pins)
+        working-directory: web
+        run: |
+          npx tsc -b
+          npx vitest run --reporter=default --reporter=junit --outputFile.junit=vitest.junit.xml
+      - name: Build the site
+        working-directory: web
+        run: npx vite build
+      - name: Browser tests (4 viewports, filters, tooltips, console errors, no identifiers)
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Build facts for the technical-proof panel (from the real test reports)
+        run: |
+          uv run h-analyze build-info --out web/dist/data/build_info.json \
+            --junit "Python (pytest)=pytest.junit.xml" \
+            --junit "Frontend unit (Vitest)=web/vitest.junit.xml" \
+            --junit "Browser (Playwright)=web/playwright.junit.xml"
+      - name: Final public-safety scan of the built site
+        run: uv run h-analyze scan-public web/dist --target demo --require-ids
+      - name: Confirm no generated data is tracked by git
+        run: |
+          test -z "$(git ls-files data/raw warehouse generated web/public/data web/dist | grep -v README.md)"
+          uv run h-analyze check-leaks
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

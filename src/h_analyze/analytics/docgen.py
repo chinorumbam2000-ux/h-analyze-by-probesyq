@@ -106,7 +106,8 @@ def dimension_catalogue(reg: Registry) -> str:
         elif d.values:
             values = ", ".join(f"`{v}`" for v, _ in d.values)
         elif d.computed:
-            values = "bands: " + ", ".join(f"{e:g}" for e in reg.duration_bin_edges) + "+ min"
+            edges = d.bin_edges or reg.duration_bin_edges
+            values = "bands: " + ", ".join(f"{e:g}" for e in edges) + "+ min"
         else:
             values = "distinct values of the source column"
         lines.append(f"| `{d.key}` | {_cell(d.label)} | {', '.join(f'`{s}`' for s in d.columns)} | "

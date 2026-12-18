@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Phase 4, governed analytics layer.** Layers marked *future* are not built yet.
+Status: **Phase 5, public recruiter dashboard.** Layers marked *future* are not built yet.
 
 ```text
 Healthcare Source Data          open MIMIC demos (ODbL) | synthetic fixtures | [credentialed: local only, later]
@@ -30,9 +30,16 @@ Governed analytics layer        analytics/metrics/*.yml: metric, dimension, poli
                                 h_analyze.analytics: validate request → reject calendar → parameterized DuckDB SQL
                                 (read-only) → targets + disclosure + tier → JSON result; data products; evidence
         ↓
-Public snapshot                 h-analyze export-dashboard → generated/dashboard/*.json (aggregates only; gitignored)
+Disclosure control              primary + complementary suppression, exact linear audit over everything
+                                published together (h_analyze.analytics.disclosure; ADR-008)
         ↓
-Dashboard / AI Analytics        (Phases 5–7, future) public no-login recruiter demo on open-demo data
+Public snapshot                 h-analyze export-dashboard → generated/dashboard/*.json: pages + single-filter
+                                slices, aggregates only, audited; independent scan (h-analyze scan-public); gitignored
+        ↓
+Dashboard                       web/: React + TypeScript + Vite + Tailwind + ECharts; StaticSnapshotProvider;
+                                built and deployed to GitHub Pages by pages.yml after CI passes (ADR-009)
+        ↓
+AI Analytics                    (Phase 6, future) Ask H-Analyze over governed evidence objects
 ```
 
 ## Build targets
@@ -50,9 +57,10 @@ Same dbt project, same models, same tests. Every analytical row carries `data_ti
 ```text
 h-analyze-by-probesyq/
 ├── README.md · NOTICE.md · pyproject.toml · uv.lock · .python-version
-├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build
+├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build; frontend
+├── .github/workflows/pages.yml     after CI on main: rebuild from source, test, export, audit, scan, build, deploy Pages
 ├── docs/
-│   ├── adr/                        ADR-001 … ADR-007
+│   ├── adr/                        ADR-001 … ADR-009
 │   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md
 │   ├── analytical-api-contract.md  request / result / error contract of the governed query layer
 │   ├── master-blueprint.md         product blueprint (amended by the ADRs)
@@ -74,8 +82,10 @@ h-analyze-by-probesyq/
 │   └── macros/
 ├── src/h_analyze/                  CLI, manifest, acquisition, raw loader, pipeline-status collector, leak guard
 │   └── analytics/                  registry loader + validator, request contract, query engine, targets,
-│                                   products, evidence, export, doc generation
+│                                   products, evidence, export, disclosure audit, safety scan, doc generation
 ├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline, analytics layer
+├── web/                            React dashboard: src/ (data provider, charts, pages), tests/unit (Vitest),
+│                                   tests/e2e (Playwright); public/data is the copied snapshot (gitignored)
 ├── generated/                      public dashboard snapshots (gitignored, leak-guarded, never committed)
 └── warehouse/                      DuckDB files (gitignored)
 ```
@@ -163,6 +173,6 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 |---|---|
 | 3 *(done)* | Admission linkage, first-lab and Pyxis milestones, care-unit attribution, dimensions, entity and stage facts, targets, DQ flags, population funnel, pipeline-status mart. `dim_era` deferred (ADR-002 revision) |
 | 4 *(done)* | Governed metric registry and controlled query engine (ADR-007), analytical API contract, five dashboard data products, public static snapshot export, bounded download retries |
-| 5 | FastAPI metric/pipeline endpoints, React dashboard (segment comparisons, not calendar trends) |
-| 6 | AI analytical assistant (aggregate-only tools, open-demo tier only; ADR-004) |
-| 7 | Public no-login recruiter demo (blueprint §15.1) |
+| 5 *(done)* | Complementary disclosure control (ADR-008); React dashboard on a build-time static snapshot, deployed to GitHub Pages (ADR-009). No backend. |
+| 6 | Ask H-Analyze: evidence-grounded natural-language analytics (aggregate-only tools, open-demo tier only; ADR-004) |
+| 7 | Live analytics provider (thin service over the same engine and audit), demo hardening |

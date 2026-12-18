@@ -6,7 +6,7 @@ version: 1
 # Every result carries the tier of the build it came from (the facts' data_tier column).
 data_tiers:
   open_demo:
-    label: "Open MIMIC demo · illustrative sample"
+    label: "Open MIMIC demo · Illustrative sample"
     scope_note: >-
       Computed from the open MIMIC-IV / MIMIC-IV-ED demo subsets (100 patients). An
       illustrative sample: not hospital-wide performance, not a benchmark, not clinical advice.
@@ -23,18 +23,41 @@ data_tiers:
     public_export_allowed: false
 
 # ------------------------------------------------------------------ disclosure
+# Public outputs (audience: public, every dashboard export) follow ADR-008:
+#  1. Primary suppression: a patient-derived cell counting 1 to public_min_cell_size - 1
+#     records (its n, or a rate's numerator) is withheld. Zero is shown.
+#  2. Complementary suppression: further cells are withheld until an exact linear audit over
+#     every published count of the output (one public result, one product, or the whole
+#     dashboard snapshot) shows that no withheld small count can be derived, and that the
+#     withheld cells of any line add up to 0 or at least public_min_cell_size.
+#  3. Every withheld cell, primary or complementary, has the same status and label, carries
+#     no number, and sorts after the shown rows by category order, never by its value.
 disclosure:
-  # Public outputs (audience: public, and every dashboard export) withhold any patient-derived
-  # cell whose record count is between 1 and public_min_cell_size - 1. Zero is shown.
   public_min_cell_size: 11
-  suppressed_display: "<11"
+  suppressed_display: Suppressed
+  suppressed_status: suppressed
   # Internal (developer) queries are not suppressed: they show the value with its n and a flag.
   internal_suppression: false
+  # Whole-definition pipeline accounting: these metrics, requested with no filter and grouped
+  # by nothing or only by these dimensions, are published exactly (they describe how the
+  # pipeline processed a definition's population, carry no patient attribute, and are needed
+  # for the reconciliation population = eligible + excluded). Any filtered or attribute
+  # breakdown of them is an ordinary patient-derived cell.
+  accounting:
+    metrics: [tat_population_volume, tat_eligible_volume, tat_excluded_volume, tat_exclusion_rate,
+              funnel_row_count]
+    dimensions: [exclusion_reason, funnel_step]
+  audit:
+    max_rounds: 400
   limitations:
     - >-
-      Complementary suppression is not applied: in a public breakdown, a withheld cell could in
-      principle be recovered from the total minus the shown cells. Public exports are built only
-      from the open demo tier, whose rows are themselves openly published.
+      Cells counting fewer than 11 records are withheld, and further cells are withheld where
+      needed so that no withheld value can be derived from shown totals or other shown cells.
+      Every withheld cell reads "Suppressed", whatever the reason.
+    - >-
+      Whole-definition exclusion accounting (population, eligible, excluded, excluded by reason)
+      is shown exactly, including counts below 11, because it describes pipeline processing
+      rather than a patient group. Breakdowns of it by any patient attribute are suppressed as usual.
 
 # ------------------------------------------------------------------ targets
 # Targets are machine-readable in analytics/dbt/seeds/seed_tat_targets.csv (threshold,

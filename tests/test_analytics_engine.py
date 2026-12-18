@@ -193,6 +193,21 @@ def test_quality_context_follows_filters(engine):
     assert qc["eligible"]["value"] == 5
 
 
+def test_public_quality_context_is_whole_definition_only(engine):
+    public = q(
+        engine,
+        metrics=["tat_median_minutes"],
+        tat_definition=LAB_FIRST,
+        filters={"lab_priority": ["STAT"]},
+        audience="public",
+    )["quality_context"]
+    internal = q(engine, metrics=["tat_median_minutes"], tat_definition=LAB_FIRST)["quality_context"]
+    # A filtered public view never gets a filtered (small, patient-attribute) quality block.
+    assert public["scope"] == "whole_definition"
+    assert public["eligible"]["value"] == internal["eligible"]["value"]
+    assert not public.get("quality_flags")
+
+
 def test_non_tat_source_states_quality_context_is_not_applicable(engine):
     qc = q(engine, metrics=["ed_visit_volume"])["quality_context"]
     assert qc["available"] is False
@@ -483,17 +498,41 @@ def test_public_output_suppresses_small_cells(engine):
         assert (cell["value"], cell["n"], cell["status"], cell["display"]) == (
             None,
             None,
-            "suppressed_small_cell",
-            "<11",
+            "suppressed",
+            "Suppressed",
         )
     p_nr = next(r for r in public["rows"] if r["dimensions"]["lab_priority"]["value"] == "NOT_RECORDED")
     assert p_nr["values"]["tat_eligible_volume"]["value"] == 0  # zero is shown
-    assert public["sample_size"]["tat_median_minutes"]["display"] == "<11"
+    # The withheld cells carry no number at all, not even a bound.
+    assert set(p_stat["values"]["tat_median_minutes"]) == {"value", "n", "status", "display"}
 
 
 def test_public_rates_with_small_numerators_are_suppressed(engine):
+    r = q(
+        engine,
+        metrics=["tat_exclusion_rate"],
+        tat_definition=LAB_FIRST,
+        dimensions=["lab_priority"],
+        audience="public",
+    )
+    cells = [row["values"]["tat_exclusion_rate"] for row in r["rows"]]
+    assert all(c["status"] in ("suppressed", "no_data") for c in cells)
+    assert any(c["status"] == "suppressed" for c in cells)
+
+
+def test_whole_definition_accounting_is_shown_and_marked(engine):
     r = q(engine, metrics=["tat_exclusion_rate"], tat_definition=LAB_FIRST, audience="public")
-    assert r["rows"][0]["values"]["tat_exclusion_rate"]["status"] == "suppressed_small_cell"
+    cell = r["rows"][0]["values"]["tat_exclusion_rate"]
+    assert cell["status"] == "ok" and cell["disclosure"] == "accounting"
+    # A filter turns accounting into a patient-attribute slice: no exemption.
+    f = q(
+        engine,
+        metrics=["tat_exclusion_rate"],
+        tat_definition=LAB_FIRST,
+        filters={"lab_priority": ["STAT"]},
+        audience="public",
+    )
+    assert "disclosure" not in f["rows"][0]["values"]["tat_exclusion_rate"]
 
 
 def test_internal_small_n_is_flagged_not_hidden(engine):
@@ -510,7 +549,7 @@ def test_pipeline_metadata_is_not_suppressed(engine):
         audience="public",
     )
     statuses = {c["status"] for row in r["rows"] for c in row["values"].values()}
-    assert "suppressed_small_cell" not in statuses
+    assert "suppressed" not in statuses
 
 
 def test_public_ordering_does_not_reveal_suppressed_rank(engine):
@@ -522,9 +561,14 @@ def test_public_ordering_does_not_reveal_suppressed_rank(engine):
         order_by={"by": "tat_median_minutes", "direction": "desc"},
         audience="public",
     )
-    statuses = [row["values"]["tat_median_minutes"]["status"] for row in r["rows"]]
-    shown = [s != "suppressed_small_cell" for s in statuses]
-    assert shown == sorted(shown, reverse=True)  # every displayed row before every withheld row
+    cells = [row["values"]["tat_median_minutes"] for row in r["rows"]]
+    assert any(c["status"] == "suppressed" for c in cells)
+    shown = [c["value"] is not None for c in cells]
+    assert shown == sorted(shown, reverse=True)  # every ranked row before every withheld/empty row
+    # Rows without a value follow in category order, so their position says nothing of their rank.
+    rows = zip(r["rows"], shown, strict=True)
+    tail = [row["dimensions"]["lab_test"]["label"] for row, ok in rows if not ok]
+    assert len(tail) > 1
 
 
 def test_every_result_carries_tier_and_limitations(engine):

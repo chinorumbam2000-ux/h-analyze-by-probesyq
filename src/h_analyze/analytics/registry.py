@@ -43,10 +43,11 @@ _METRIC_REQUIRED = {"key", "display_name", "type", "source", "aggregation", "uni
                     "exclusions", "limitations", "disclosure", "public_demo_allowed"}
 _DIMENSION_FIELDS = {
     "key", "label", "description", "columns", "workflow_types", "exclude_populations",
-    "only_tat_definitions", "lookup", "values", "computed", "eligible_only", "filterable",
+    "only_tat_definitions", "lookup", "values", "computed", "eligible_only", "filterable", "bin_edges",
     "ordinal", "quality_context", "null_label", "limitations",
 }
-_VISUAL_FIELDS = {"key", "title", "visual", "question", "why", "note", "request", "vary"}
+_VISUAL_FIELDS = {"key", "title", "visual", "question", "why", "note", "request", "vary", "slice",
+                  "slice_note"}
 
 
 # ----------------------------------------------------------------------------- dataclasses
@@ -77,6 +78,9 @@ class Source:
     parameter: Parameter | None = None
     workflow_type: str | None = None
     quality_metrics: tuple[str, ...] = ()
+    # Column naming the workflow entity (ED stay, specimen, result) a detail row belongs to.
+    # The public disclosure audit (analytics/disclosure.py) links sources through it.
+    entity_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +143,8 @@ class Dimension:
     quality_context: bool = True
     null_label: str = "Not recorded"
     limitations: tuple[str, ...] = ()
+    # Band edges of a computed duration dimension; empty = the registry's duration_bin_edges.
+    bin_edges: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -224,6 +230,7 @@ def load_registry(metrics_dir: Path = METRICS_DIR) -> Registry:
             parameter=Parameter(**param) if param else None,
             workflow_type=s.get("workflow_type"),
             quality_metrics=_tuple(s.get("quality_metrics")),
+            entity_key=s.get("entity_key"),
         )
 
     metric_types = {k: tuple(v.get("aggregations", ())) for k, v in (m_raw.get("metric_types") or {}).items()}
@@ -279,6 +286,7 @@ def load_registry(metrics_dir: Path = METRICS_DIR) -> Registry:
             filterable=bool(d.get("filterable", True)), ordinal=bool(d.get("ordinal", False)),
             quality_context=bool(d.get("quality_context", True)),
             null_label=d.get("null_label", "Not recorded"), limitations=_tuple(d.get("limitations")),
+            bin_edges=tuple(d.get("bin_edges") or ()),
         )
 
     products = tuple(p_raw.get("products") or [])
@@ -332,6 +340,10 @@ def static_problems(reg: Registry) -> list[str]:
                 p.append(f"source {s.key}: unknown parameter lookup {s.parameter.lookup}")
             if s.parameter.name not in {"tat_definition", "pathway"}:
                 p.append(f"source {s.key}: parameter name must be tat_definition or pathway")
+        if s.detail and not (s.entity_key and IDENT.match(s.entity_key)):
+            p.append(f"source {s.key}: a detail source needs an entity_key column (disclosure audit)")
+        if s.entity_key and not (s.parameter or s.workflow_type):
+            p.append(f"source {s.key}: entity_key needs a workflow_type or a parameter that gives one")
         for q in s.quality_metrics:
             if q not in reg.metrics or reg.metrics[q].source != s.key:
                 p.append(f"source {s.key}: quality metric {q} is not a metric of this source")
@@ -414,6 +426,10 @@ def static_problems(reg: Registry) -> list[str]:
             p.append(f"{w}: computed dimensions are not filterable")
         if d.eligible_only and set(d.columns) != {"fct_turnaround_times"}:
             p.append(f"{w}: eligible_only applies to fct_turnaround_times only")
+        if d.bin_edges and (not d.computed or any(not isinstance(e, (int, float)) or isinstance(e, bool)
+                                                  for e in d.bin_edges)
+                            or list(d.bin_edges) != sorted(set(d.bin_edges)) or d.bin_edges[0] != 0):
+            p.append(f"{w}: bin_edges must be strictly increasing numbers from 0, on a computed dimension")
 
     edges = reg.duration_bin_edges
     if not edges or any(not isinstance(e, (int, float)) or isinstance(e, bool) for e in edges) \
@@ -444,6 +460,12 @@ def _product_problems(reg: Registry) -> list[str]:
         if pk in seen_products:
             p.append(f"product {pk}: duplicate key")
         seen_products.add(pk)
+        for f in prod.get("filters") or []:
+            d = reg.dimensions.get(f)
+            if d is None:
+                p.append(f"product {pk}: unknown page filter {f}")
+            elif not d.filterable:
+                p.append(f"product {pk}: page filter {f} is not filterable")
         seen_visuals: set[str] = set()
         for v in prod.get("visuals") or []:
             w = f"product {pk} visual {v.get('key')}"
@@ -486,6 +508,9 @@ def _product_problems(reg: Registry) -> list[str]:
                 p.append(f"{w}: {v['visual']} needs at least {rule['min_metrics']} metrics")
             if rule.get("required_dimension") and rule["required_dimension"] not in dims:
                 p.append(f"{w}: {v['visual']} must be grouped by {rule['required_dimension']}")
+            if rule.get("required_computed") and not any(
+                    reg.dimensions[d].computed == rule["required_computed"] for d in dims):
+                p.append(f"{w}: {v['visual']} must be grouped by a {rule['required_computed']} dimension")
             missing_req = set(rule.get("required_metrics") or []) - set(metrics)
             if missing_req:
                 p.append(f"{w}: {v['visual']} needs metrics {sorted(missing_req)}")

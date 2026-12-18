@@ -32,13 +32,16 @@ Decision record: [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md).
 
 **Public analytical outputs (Phase 4).** The governed query engine applies the same rule mechanically for `audience: public`, and `h-analyze export-dashboard` always uses it ([analytical-api-contract.md §7](analytical-api-contract.md)):
 
-- patient-derived cells with 1–10 records, and rates whose numerator is 1–10, are withheld and shown as `<11`; zero is shown;
+- patient-derived cells with 1–10 records, and rates whose numerator is 1–10, are withheld (primary suppression); zero is shown;
+- further cells are withheld until no withheld count can be derived from any combination of published numbers, checked exactly over everything published together (complementary suppression, [ADR-008](adr/ADR-008-public-disclosure-control.md));
+- every withheld cell reads "Suppressed" and carries no number, so primary and complementary withholding look the same;
+- whole-definition exclusion accounting (population, eligible, excluded, by reason) is shown exactly as pipeline accounting; any filter or patient-attribute breakdown of it is suppressed as usual;
 - medians and means need n ≥ 10 and P90 needs n ≥ 30, otherwise the value is withheld ("n too small");
-- in a public ranking, withheld rows sort after displayed rows, so their position does not reveal their value;
+- in a public ranking, withheld rows follow the ranked rows in category order, so their position does not reveal their value;
 - pipeline metadata (row counts of whole relations, test counts) is not suppressed;
 - every result carries its tier label; the `credentialed_full` tier is never served publicly or exported;
-- the snapshot contains no row identifiers: the export scans its output and refuses to write if any appear;
-- complementary suppression is **not** applied (a withheld cell could in principle be recovered from a total minus the shown cells). Public exports are built from the open demo tier only, whose rows are themselves openly published; a credentialed publication would need complementary suppression first.
+- the snapshot contains no row identifiers, timestamps or clinical values: an independent scan (`h-analyze scan-public`) checks the snapshot and the built website, and the build fails on any finding;
+- scope limitation: attributes of the records inside a published small accounting count (for example the single ED stay with a negative arrival-to-admission interval) are not protected by the audit. That is accepted for the open demo, whose rows are openly published; a credentialed publication would revisit it (ADR-008).
 
 Internal developer queries are not suppressed: they show the value with its n and an "unstable" flag below the display minimum.
 
