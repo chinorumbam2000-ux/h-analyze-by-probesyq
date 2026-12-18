@@ -17,6 +17,10 @@ Explore healthcare turnaround-time analytics built from a tested dbt/DuckDB pipe
 - **Workflow Bottlenecks:** where measurable time accumulates. Stage means add up; medians do not.
 - **Data Quality & Pipeline:** lineage, source reconciliation, exclusion accounting and the three real data-quality findings.
 
+[![H-Analyze Executive Overview](docs/screenshots/executive-overview.png)](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)
+
+More screenshots: [ED Flow, filtered to ESI 2](docs/screenshots/ed-flow-filtered.png) · [Laboratory Performance](docs/screenshots/laboratory-performance.png) · [Workflow Bottlenecks](docs/screenshots/workflow-bottlenecks.png) · [Data Quality & Pipeline](docs/screenshots/data-quality-pipeline.png) · [phone](docs/screenshots/mobile-overview.png).
+
 The tier is shown on every page: **Open MIMIC demo · Illustrative sample**. It is an interactive analytical dashboard: a static recruiter demo backed by reproducible governed analytics. It is not a clinical system and gives no clinical advice. Its technical-proof panel lists the build's own test and pipeline counts.
 
 H-Analyze transforms healthcare operational data through tested analytical models and governed metrics into interactive dashboards and evidence-grounded decision support. The flagship use case is **turnaround-time (TAT) analytics** for emergency department and laboratory workflows, built on real de-identified clinical data from MIMIC.
