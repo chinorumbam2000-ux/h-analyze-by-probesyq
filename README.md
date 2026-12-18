@@ -42,7 +42,7 @@ open MIMIC demo files ──► checksum-verified download ──► DuckDB raw 
   - TAT definitions, populations and the source-to-canonical event map;
   - workflow pathways and stages, and demo targets;
   - reason codes, scope rules and dimension domains.
-- **Tested.** On the demo, `dbt build` runs 343 nodes: models, seeds, generic, singular and unit tests. Pytest (338 tests) covers the pipeline and the analytics layer end to end on synthetic fixtures, with exact expected durations, medians, P90s, target statuses, rejections, injection attempts and small-cell suppression. CI runs on Linux and Windows with no secrets.
+- **Tested.** On the demo, `dbt build` runs 343 nodes: models, seeds, generic, singular and unit tests. Pytest (339 tests) covers the pipeline and the analytics layer end to end on synthetic fixtures, with exact expected durations, medians, P90s, target statuses, rejections, injection attempts and small-cell suppression. CI runs on Linux and Windows with no secrets.
 
 Demo result (illustrative, 100-patient open demo):
 
