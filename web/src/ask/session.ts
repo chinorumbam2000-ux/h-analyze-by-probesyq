@@ -23,15 +23,21 @@ export interface SessionState {
 
 export const LOAD_ERROR = "The published results for this answer could not be loaded, so no numbers are shown.";
 
-export class AskSession {
-  readonly engine: AskEngine;
+/** What a conversation needs from an answering engine (published results or the local workspace). */
+export interface ConversationEngine {
+  ask(question: string): Promise<Answer>;
+  clear(): void;
+}
+
+export class AskSession<E extends ConversationEngine = AskEngine> {
+  readonly engine: E;
   private state: SessionState = { turns: [], pending: false, selected: null, announcement: "" };
   private listeners = new Set<() => void>();
   private nextId = 1;
   private generation = 0;
 
-  constructor(provider: DashboardDataProvider) {
-    this.engine = new AskEngine(provider);
+  constructor(engine: E) {
+    this.engine = engine;
   }
 
   subscribe = (listener: () => void) => {
@@ -97,7 +103,7 @@ const sessions = new WeakMap<DashboardDataProvider, AskSession>();
 export function sessionFor(provider: DashboardDataProvider): AskSession {
   let s = sessions.get(provider);
   if (!s) {
-    s = new AskSession(provider);
+    s = new AskSession(new AskEngine(provider));
     sessions.set(provider, s);
   }
   return s;

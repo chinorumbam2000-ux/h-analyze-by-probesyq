@@ -15,6 +15,12 @@ export function datasetList(datasets: { dataset: string; version: string }[]): s
 
 export const WITHHELD = "suppressed";
 
+/** Name of a target by its type: the public application's illustrative targets, or a target the user entered in the workspace. */
+export function targetName(t: { target_type?: string | null } | null | undefined, capital = false): string {
+  const name = t?.target_type === "user_target" ? "user-provided target" : "illustrative target";
+  return capital ? name[0].toUpperCase() + name.slice(1) : name;
+}
+
 /** Groups named in a status note: the “Not recorded” lab priority group / the “A” and “B” … groups. */
 export function groupPhrase(labels: string[], dimension?: string | null): string {
   const quoted = labels.map((l) => `“${l}”`);

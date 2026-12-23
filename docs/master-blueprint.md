@@ -11,7 +11,7 @@
 
 > **How to use this document:** each numbered section is the source for one area of the build. Decisions that are still open are marked **OPEN**. Assumptions are marked **ASSUMPTION** and must be checked against the chosen dataset. When something changes, record the decision in an ADR (`docs/adr/`) and update this file.
 
-> **Amendments in force (Phase 6).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
+> **Amendments in force (Phase 8).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
 >
 > | Blueprint section | Amended by | Change |
 > |---|---|---|
@@ -26,6 +26,7 @@
 > | §8 API, §15 public demo, §17 hosting (static site) | [ADR-009](adr/ADR-009-static-dashboard-delivery.md) | React + ECharts dashboard on a build-time static snapshot, deployed to GitHub Pages after CI; no backend yet; no fallback snapshot |
 > | §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
 > | §11 AI Analytics (incl. LLM provider), §10 (FastAPI AI endpoints) | [ADR-010](adr/ADR-010-ask-h-analyze.md), [ask-h-analyze.md](ask-h-analyze.md) | Ask H-Analyze is a deterministic, registry-driven semantic question layer in the browser over the published governed results: no LLM, no text-to-SQL, no server, no key. A constrained LLM remains a documented future option behind a server |
+> | §10 (users' own data), §11 | [ADR-011](adr/ADR-011-local-healthcare-data-workspace.md), [workspace.md](workspace.md) | Healthcare Data Workspace: visitors analyse their own laboratory or ED file locally in the browser (DuckDB-Wasm), with semantic mapping, quality accounting, a workspace metric registry and Ask H-Analyze "My data"; no upload, no backend, no external model |
 
 ---
 

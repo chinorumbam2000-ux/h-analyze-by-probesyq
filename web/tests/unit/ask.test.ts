@@ -7,6 +7,7 @@ import { compose, hydrateBundle } from "../../src/ask/compose";
 import { compileLexicon, correctWord, editDistance, fold, normalize, tokens } from "../../src/ask/normalize";
 import { parseQuestion } from "../../src/ask/parse";
 import { interpret } from "../../src/ask/resolve";
+import { AskEngine } from "../../src/ask/engine";
 import { AskSession } from "../../src/ask/session";
 import type { PublishedBundle } from "../../src/ask/types";
 import type { DashboardDataProvider } from "../../src/data/provider";
@@ -266,7 +267,7 @@ describe("session", () => {
       manifest: async () => data.manifest,
       evidence: async (p: string) => files[p],
     } as unknown as DashboardDataProvider;
-    const s = new AskSession(provider);
+    const s = new AskSession(new AskEngine(provider));
     await s.ask("Which acuity group has the longest ED LOS?");
     expect(s.getSnapshot().turns).toHaveLength(1);
     expect(s.engine.hasContext).toBe(true);

@@ -5,7 +5,7 @@
 import type { Answer, AnswerGroup } from "../ask/compose";
 import type { EvidenceObject } from "../ask/types";
 import type { DesignTokens, Registry } from "../data/types";
-import { STATUS_ICON, categorical } from "../lib/present";
+import { STATUS_ICON, categorical, targetName } from "../lib/present";
 import { REPO_URL } from "./Panels";
 
 const REFERENCE = /^All records/;
@@ -83,7 +83,7 @@ function Meter({ groups }: { groups: AnswerGroup[] }) {
         <span className="ask-meter-fill" style={{ width: `${Math.min(100, share.value! * 100)}%` }} />
       </div>
       <figcaption>
-        <strong>{share.display}</strong> within the illustrative target
+        <strong>{share.display}</strong> within the {share.targetName ?? "illustrative target"}
         {share.n !== null && <span className="text-secondary"> · n = {share.n.toLocaleString("en-US")}</span>}
       </figcaption>
     </figure>
@@ -157,7 +157,7 @@ function EvidenceItem({ e, registry }: { e: EvidenceObject; registry: Registry }
           <>
             {" "}
             <StatusText g={{ status: c.status, statusLabel: c.status_label }} />
-            {c.threshold !== null && <span className="text-secondary"> vs illustrative target {c.threshold.toLocaleString("en-US")} min</span>}
+            {c.threshold !== null && <span className="text-secondary"> vs {targetName(c)} {c.threshold.toLocaleString("en-US")} min</span>}
           </>
         )}
       </p>
@@ -196,12 +196,15 @@ export function EvidencePanel({
   tierLabel,
   headingId,
   level = 2,
+  foot = "No SQL was generated and no row-level data was read: answers use the published, disclosure-protected results.",
 }: {
   answer: Answer | null;
   registry: Registry;
   tierLabel: string;
   headingId?: string;
   level?: 2 | 3;
+  /** Closing note (how answers were produced); the published-results text by default. */
+  foot?: string;
 }) {
   const H = level === 2 ? "h2" : "h3";
   const Sub = level === 2 ? "h3" : "h4";
@@ -250,7 +253,7 @@ export function EvidencePanel({
       {[...byQuery].map(([qid, items]) => {
         const quality = qualityText(items[0].quality_context);
         return (
-          <section key={qid} className="ev-group" aria-label={`Evidence from published result ${qid}`}>
+          <section key={qid} className="ev-group" aria-label={`Evidence from result ${qid}`}>
             {quality && (
               <p className="ev-quality">
                 <span className="font-semibold">Data quality: </span>
@@ -328,7 +331,7 @@ export function EvidencePanel({
           ))}
         </ol>
       </details>
-      <p className="ev-foot text-secondary">No SQL was generated and no row-level data was read: answers use the published, disclosure-protected results.</p>
+      <p className="ev-foot text-secondary">{foot}</p>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { Result, Visual } from "../data/types";
-import { STATUS_ICON, cellText, isWithheld, metricMeta, nText, resultsOf } from "../lib/present";
+import { STATUS_ICON, cellText, isWithheld, metricMeta, nText, resultsOf, targetName } from "../lib/present";
 
-function StatusChip({ status, label, threshold }: { status: string; label: string; threshold: number | null }) {
+export function StatusChip({ status, label, threshold, name }: { status: string; label: string; threshold: number | null; name: string }) {
   return (
     <span className={`status-chip status-${status}`}>
       <span aria-hidden="true">{STATUS_ICON[status] ?? ""}</span> {label}
-      {threshold !== null && <span className="text-secondary"> · illustrative target {threshold} min</span>}
+      {threshold !== null && <span className="text-secondary"> · {name} {threshold} min</span>}
     </span>
   );
 }
@@ -24,7 +24,7 @@ function Tile({ result, label }: { result: Result; label?: string }) {
         {cellText(pc)}
       </div>
       {label && <div className="text-xs text-secondary">{pm?.display_name}</div>}
-      {t?.status && <StatusChip status={t.status} label={t.status_label ?? ""} threshold={t.threshold} />}
+      {t?.status && <StatusChip status={t.status} label={t.status_label ?? ""} threshold={t.threshold} name={targetName(t)} />}
       <dl className="kpi-secondary">
         {rest.map((m) => (
           <div key={m}>

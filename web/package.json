@@ -1,7 +1,7 @@
 {
   "name": "h-analyze-dashboard",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "H-Analyze by ProbeSyQ: interactive analytical dashboard on a governed static snapshot",
   "type": "module",
   "scripts": {
@@ -17,9 +17,11 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0",
     "echarts": "6.1.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

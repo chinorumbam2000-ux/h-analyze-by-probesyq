@@ -1,6 +1,28 @@
 # Architecture
 
-Status: **Phase 5, public recruiter dashboard.** Layers marked *future* are not built yet.
+Status: **Phase 8, Healthcare Data Workspace.** Layers marked *future* are not built yet.
+
+## Two execution modes
+
+| | Published analytics mode | Local workspace mode |
+|---|---|---|
+| What | The public dashboard and Ask H-Analyze on the open MIMIC-IV sample | **Analyze Your Data**: a visitor's own laboratory or ED file ([workspace.md](workspace.md), [ADR-011](adr/ADR-011-local-healthcare-data-workspace.md)) |
+| Engine | Python + dbt + DuckDB, at build time (below) | DuckDB-Wasm in a Web Worker, in the visitor's browser; SheetJS in a module worker for XLSX |
+| Rules | dbt models, governed metric registry, controlled query engine, disclosure control | Workspace metric registry in `web/src/workspace/`: one interval engine with status codes, flag and exclusion accounting, `quantile_cont` statistics from detail records, display minimums, user-provided targets only |
+| Output | Disclosure-audited static snapshot on GitHub Pages | In-memory session tables; nothing uploaded or persisted; aggregate-only downloads |
+
+dbt does not run in the browser. The workspace page and engine load on demand, and the built site's Content-Security-Policy restricts connections to its own origin.
+
+```text
+Local workspace mode
+File API (CSV | XLSX → SheetJS worker → CSV text | Parquet) ──► DuckDB-Wasm (Web Worker, :memory:)
+   ──► ws_source (text columns) ──► profile + semantic suggestions ──► user-confirmed mapping
+   ──► ws_workflows ─► ws_rows (row exclusions) ─► ws_stage_durations (status per measure)
+   ──► ws_quality_flags (flags) ─► ws_turnaround_times (eligible detail) ──► workspace metric registry
+   ──► template queries with bound parameters ──► Result objects ──► dashboard cards | Ask "My data" evidence
+```
+
+## Published analytics mode
 
 ```text
 Healthcare Source Data          open MIMIC demos (ODbL) | synthetic fixtures | [credentialed: local only, later]
@@ -182,4 +204,5 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 | 4 *(done)* | Governed metric registry and controlled query engine (ADR-007), analytical API contract, five dashboard data products, public static snapshot export, bounded download retries |
 | 5 *(done)* | Complementary disclosure control (ADR-008); React dashboard on a build-time static snapshot, deployed to GitHub Pages (ADR-009). No backend. |
 | 6 *(done)* | Ask H-Analyze (ADR-010): deterministic, registry-driven natural-language analytics in the browser over the published, disclosure-protected results; evidence for every number; golden questions in CI. No LLM, no text-to-SQL, no server |
-| 7 | Live analytics provider (thin service over the same engine and audit), demo hardening |
+| 7 *(done)* | Recruiter packaging, technical proof, maintenance |
+| 8 *(done)* | Healthcare Data Workspace (ADR-011): visitors' own laboratory or ED files analysed locally with DuckDB-Wasm; semantic mapping, quality accounting, generated dashboard, Ask H-Analyze "My data" |

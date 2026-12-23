@@ -1,16 +1,20 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLoad } from "./data/context";
 import type { AboutTab } from "./components/Panels";
 import { About, REPO_URL } from "./components/Panels";
 import Page from "./pages/Page";
-import { ASK_PAGE, PAGES, hrefFor, useRoute } from "./lib/route";
+import { ASK_PAGE, PAGES, WORKSPACE_PAGE, hrefFor, useRoute } from "./lib/route";
+import { askBridge } from "./workspace/bridge";
 
 // Ask H-Analyze loads on demand: dashboard visitors do not download its registry or code.
 const Ask = lazy(() => import("./pages/Ask"));
+// The Healthcare Data Workspace (and DuckDB-Wasm) loads only when a visitor opens it.
+const Workspace = lazy(() => import("./pages/Workspace"));
 
 export default function App() {
   const boot = useLoad((p) => Promise.all([p.manifest(), p.registry(), p.buildInfo()]), "boot");
   const [route, go] = useRoute();
+  const bridge = useSyncExternalStore(askBridge.subscribe, askBridge.getSnapshot);
   const [about, setAbout] = useState<AboutTab | null>(null);
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
@@ -50,12 +54,30 @@ export default function App() {
             <p className="brand-sub">Healthcare Analytics Engineering &amp; Decision Intelligence</p>
           </div>
           <div className="header-actions">
-            <span className="tier-badge" data-testid="tier-badge" title={tier.scope_note}>
-              {tier.label}
-            </span>
+            {route.page.slug === WORKSPACE_PAGE.slug || (route.page.slug === ASK_PAGE.slug && bridge.context === "workspace" && bridge.link) ? (
+              <span className="tier-badge" data-testid="tier-badge" title="Your file is processed locally in this browser and is not uploaded by H-Analyze.">
+                Healthcare Data Workspace · processed locally
+              </span>
+            ) : (
+              <span className="tier-badge" data-testid="tier-badge" title={tier.scope_note}>
+                {tier.label}
+              </span>
+            )}
             <button type="button" className="btn-ghost" aria-haspopup="dialog" onClick={() => setAbout("method")}>
               About &amp; technical proof
             </button>
+            <a
+              href={hrefFor(WORKSPACE_PAGE.slug)}
+              className="btn-primary nav-workspace"
+              data-testid="nav-workspace"
+              aria-current={route.page.slug === WORKSPACE_PAGE.slug ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                go(WORKSPACE_PAGE.slug);
+              }}
+            >
+              {WORKSPACE_PAGE.nav}
+            </a>
           </div>
         </div>
         <nav className="shell nav" aria-label="Dashboard pages">
@@ -92,11 +114,40 @@ export default function App() {
       </header>
       <main id="main" ref={main} className="shell">
         {route.page.slug === "overview" && (
-          <p className="intro">
-            H-Analyze examines ED and laboratory turnaround times with a tested dbt/DuckDB pipeline and governed metrics, on real de-identified MIMIC-IV data.
-          </p>
+          <>
+            <p className="intro">
+              H-Analyze examines ED and laboratory turnaround times with a tested dbt/DuckDB pipeline and governed metrics, on real de-identified MIMIC-IV data.
+            </p>
+            <ul className="modes" aria-label="Two ways to use H-Analyze" data-testid="modes">
+              <li className="mode-option">
+                <p className="mode-title">Explore Public Analytics</p>
+                <p className="mode-text">Governed ED and laboratory metrics from de-identified MIMIC-IV data, below and on the pages above.</p>
+                <button type="button" className="btn-link" onClick={() => main.current?.querySelector<HTMLElement>(".page-head")?.scrollIntoView({ block: "start" })}>
+                  Explore Public Analytics
+                </button>
+              </li>
+              <li className="mode-option">
+                <p className="mode-title">Analyze Your Data</p>
+                <p className="mode-text">Map your own laboratory or ED workflow file and get a governed analysis. Processed locally in this browser; not uploaded.</p>
+                <a
+                  href={hrefFor(WORKSPACE_PAGE.slug)}
+                  className="btn-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go(WORKSPACE_PAGE.slug);
+                  }}
+                >
+                  Analyze Your Data
+                </a>
+              </li>
+            </ul>
+          </>
         )}
-        {route.page.slug === ASK_PAGE.slug ? (
+        {route.page.slug === WORKSPACE_PAGE.slug ? (
+          <Suspense fallback={<p className="loading">Loading the Healthcare Data Workspace…</p>}>
+            <Workspace registry={registry} onGo={go} />
+          </Suspense>
+        ) : route.page.slug === ASK_PAGE.slug ? (
           <Suspense fallback={<p className="loading">Loading Ask H-Analyze…</p>}>
             <Ask manifest={manifest} registry={registry} onGo={go} />
           </Suspense>

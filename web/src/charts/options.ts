@@ -5,6 +5,7 @@ import type { Cell, DesignTokens, Registry, Result, Row, Visual } from "../data/
 import {
   STATUS_ICON,
   axisTick,
+  targetName,
   cellText,
   categorical,
   dimLabel,
@@ -55,7 +56,7 @@ function targetLine(row: Row, metric: string): string | null {
   const t = row.target?.[metric];
   if (!t || !t.status || t.threshold === null) return null;
   const icon = STATUS_ICON[t.status] ?? "";
-  return `${icon} ${t.status_label} · Illustrative target ${t.threshold} min`;
+  return `${icon} ${t.status_label} · ${targetName(t, true)} ${t.threshold} min`;
 }
 
 /** Tooltip HTML: category, metric, value, n, target status, limitation note. */
@@ -258,11 +259,11 @@ function barChart(visual: Visual, ctx: ChartContext, horizontal: boolean): Built
 
   // Illustrative-target reference: one line when every row shares a threshold, else a marker per category.
   const tm = plotted[0];
-  const marks: { value: string; threshold: number; label: string }[] = [];
+  const marks: { value: string; threshold: number; label: string; name: string }[] = [];
   if (tm?.target_comparable && !(visual.series && catDim)) {
     for (const it of cats) {
       const t = it.row.target?.[tm.key];
-      if (t && t.threshold !== null && t.threshold !== undefined) marks.push({ value: it.label, threshold: t.threshold, label: t.target_code ?? "" });
+      if (t && t.threshold !== null && t.threshold !== undefined) marks.push({ value: it.label, threshold: t.threshold, label: t.target_code ?? "", name: targetName(t, true) });
     }
   }
   const thresholds = new Set(marks.map((x) => x.threshold));
@@ -272,27 +273,35 @@ function barChart(visual: Visual, ctx: ChartContext, horizontal: boolean): Built
       symbol: "none",
       silent: true,
       lineStyle: { type: "dashed", color: neutral(ctx.tokens, "text"), width: 1 },
-      label: { formatter: `Illustrative target ${th} min`, color: neutral(ctx.tokens, "text"), fontSize: 10, position: horizontal ? "end" : "insideEndTop" },
+      label: { formatter: `${marks[0].name} ${th} min`, color: neutral(ctx.tokens, "text"), fontSize: 10, position: horizontal ? "end" : "insideEndTop" },
       data: [horizontal ? { xAxis: th } : { yAxis: th }],
     };
   } else if (marks.length) {
     series.push({
       type: "scatter",
-      name: "Illustrative target",
+      name: marks[0].name,
       symbol: "rect",
       symbolSize: horizontal ? [3, 22] : [30, 3],
       itemStyle: { color: neutral(ctx.tokens, "text") },
       z: 5,
       data: marks.map((mk) => {
         const point = horizontal ? [mk.threshold, mk.value] : [mk.value, mk.threshold];
-        return { value: point, tip: `<strong>${esc(mk.value)}</strong><br/>Illustrative target: ${mk.threshold} min<br/><span class="tt-note">Not a clinical standard.</span>` };
+        return { value: point, tip: `<strong>${esc(mk.value)}</strong><br/>${mk.name}: ${mk.threshold} min<br/><span class="tt-note">${mk.name.startsWith("User") ? "Entered by you; not a benchmark." : "Not a clinical standard."}</span>` };
       }),
     });
   }
 
   const labels = cats.map((c) => c.label);
   const vAxis = valueAxis(ctx, unit, plotted.length === 1 ? undefined : undefined);
-  const cAxis = categoryAxis(ctx, labels, horizontal ? { inverse: true, axisLabel: { width: 150, overflow: "truncate" } } : { axisLabel: { width: 90, overflow: "break" } });
+  // Many vertical categories (e.g. 24 hours): let the axis skip labels rather than overlap them.
+  const crowded = !horizontal && labels.length > 12;
+  const cAxis = categoryAxis(
+    ctx,
+    labels,
+    horizontal
+      ? { inverse: true, axisLabel: { width: 150, overflow: "truncate" } }
+      : { axisLabel: crowded ? { interval: "auto", hideOverlap: true, fontSize: 10 } : { width: 90, overflow: "break" } },
+  );
   const legend = groups.length > 1 || marks.length > 0;
   const option: Option = {
     ...baseOption(ctx),
@@ -566,7 +575,9 @@ function boxPlot(visual: Visual, ctx: ChartContext): BuiltChart {
   const option: Option = {
     ...baseOption(ctx),
     grid: { left: 8, right: 16, top: 28, bottom: 8, containLabel: true },
-    xAxis: categoryAxis(ctx, complete.map((x) => x.label), { axisLabel: { width: 90, overflow: "break" } }),
+    xAxis: categoryAxis(ctx, complete.map((x) => x.label), {
+      axisLabel: complete.length > 6 ? { rotate: 35, width: 110, overflow: "truncate", fontSize: 10 } : { width: 90, overflow: "break" },
+    }),
     yAxis: valueAxis(ctx, "minutes", "minutes"),
     series: [
       {

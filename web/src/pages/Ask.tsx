@@ -10,7 +10,8 @@ import { AnswerVisual, EvidencePanel, FigureList } from "../components/AskParts"
 import { useLoad, useProvider } from "../data/context";
 import type { Manifest, Registry } from "../data/types";
 import type { Go } from "../lib/route";
-import { ASK_PAGE, hrefFor, pageForProduct } from "../lib/route";
+import { ASK_PAGE, WORKSPACE_PAGE, hrefFor, pageForProduct } from "../lib/route";
+import { askBridge } from "../workspace/bridge";
 
 /** Side-by-side evidence panel from this width; below it, evidence collapses under each answer. */
 const WIDE_QUERY = "(min-width: 1000px)";
@@ -31,6 +32,10 @@ function useMedia(query: string): boolean {
 
 /** Starter questions shown before the first answer; the rest are one click away under "More questions to try". */
 const FIRST_STARTERS = 6;
+
+const WORKSPACE_BADGE = "Analysis: My uploaded data";
+const WORKSPACE_FOOT =
+  "No SQL was written from your question and no external AI model was used: answers come from approved workspace metrics computed locally in this browser on your uploaded data.";
 
 function Starters({ starters, onAsk, compact, disabled }: { starters: string[]; onAsk: (q: string) => void; compact?: boolean; disabled: boolean }) {
   const chips = (qs: string[]) => (
@@ -81,9 +86,11 @@ interface AnswerProps {
   onAsk: (q: string) => void;
   onGo: Go;
   disabled: boolean;
+  /** Closing note of the evidence panel (how answers were produced). */
+  foot?: string;
 }
 
-function AnswerCard({ answer, registry, tierLabel, wide, selected, onSelect, onAsk, onGo, disabled }: AnswerProps) {
+function AnswerCard({ answer, registry, tierLabel, wide, selected, onSelect, onAsk, onGo, disabled, foot }: AnswerProps) {
   const dash = answer.dashboard;
   const page = dash ? pageForProduct(dash.product) : undefined;
   const eyebrow = answer.kind === "decline" ? "Not available" : answer.kind === "clarify" ? "Clarification needed" : answer.classLabel;
@@ -167,7 +174,7 @@ function AnswerCard({ answer, registry, tierLabel, wide, selected, onSelect, onA
           <summary>
             Evidence ({answer.evidence.length + answer.metadata.length}) and how this was answered
           </summary>
-          <EvidencePanel answer={answer} registry={registry} tierLabel={tierLabel} level={3} />
+          <EvidencePanel answer={answer} registry={registry} tierLabel={tierLabel} level={3} foot={foot} />
         </details>
       )}
     </div>
@@ -202,14 +209,18 @@ function TurnView({ turn, ...rest }: { turn: Turn } & Omit<AnswerProps, "answer"
 
 export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; registry: Registry; onGo: Go }) {
   const provider = useProvider();
-  const session = sessionFor(provider);
+  const bridge = useSyncExternalStore(askBridge.subscribe, askBridge.getSnapshot);
+  // "My data": the workspace conversation, answered locally from the workspace metric registry.
+  const link = bridge.context === "workspace" ? bridge.link : null;
+  const publicSession = sessionFor(provider);
+  const session = link ? link.session : publicSession;
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const boot = useLoad(() => session.engine.ready().then(() => session.engine.registry!), "ask-registry");
+  const boot = useLoad(() => publicSession.engine.ready().then(() => publicSession.engine.registry!), "ask-registry");
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const wide = useMedia(WIDE_QUERY);
-  const tier = manifest.data_tier.label;
+  const tier = link ? WORKSPACE_BADGE : manifest.data_tier.label;
 
   useEffect(() => {
     document.title = `${ASK_PAGE.nav} · H-Analyze by ProbeSyQ`;
@@ -240,10 +251,14 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
       </div>
     );
   }
-  const reg = boot.status === "ready" ? boot.data : null;
+  const publicReg = boot.status === "ready" ? boot.data : null;
+  const reg = link ? { starters: link.session.engine.starters(), intents: null } : publicReg ? { starters: publicReg.starters, intents: publicReg.intents.length } : null;
+  const evRegistry = link ? link.registry : registry;
+  const foot = link ? WORKSPACE_FOOT : undefined;
   const shared = {
-    registry,
+    registry: evRegistry,
     tierLabel: tier,
+    foot,
     wide,
     onAsk: ask,
     onGo,
@@ -256,13 +271,53 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
         <h1 className="page-title" tabIndex={-1}>
           {ASK_PAGE.heading}
         </h1>
-        <p className="page-question">{ASK_PAGE.question}</p>
-        <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
-          <li title="Answers read the same registry-defined, tested results as the dashboard.">Governed metrics</li>
-          <li title="Metric, sample size, data quality, source query and data tier.">Evidence for every number</li>
-          <li title="Withheld cells stay withheld: never shown, ranked or approximated.">Disclosure-safe</li>
-        </ul>
+        <p className="page-question">
+          {link
+            ? `Ask questions about your analysis (${link.workflowLabel}). Every numerical answer is computed locally from approved workspace metrics.`
+            : ASK_PAGE.question}
+        </p>
+        {link ? (
+          <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
+            <li title="Answers use the metrics defined for your confirmed mapping.">Approved workspace metrics</li>
+            <li title="Metric, sample size, filters, data quality and limitations.">Evidence for every number</li>
+            <li title="Your file stays in this browser; no external AI model is used.">Processed locally</li>
+          </ul>
+        ) : (
+          <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
+            <li title="Answers read the same registry-defined, tested results as the dashboard.">Governed metrics</li>
+            <li title="Metric, sample size, data quality, source query and data tier.">Evidence for every number</li>
+            <li title="Withheld cells stay withheld: never shown, ranked or approximated.">Disclosure-safe</li>
+          </ul>
+        )}
       </header>
+
+      <div className="ask-context" data-testid="ask-context">
+        {bridge.link ? (
+          <div className="seg" role="group" aria-label="Analysis context">
+            <span className="seg-label">Analysis</span>
+            <button type="button" aria-pressed={!link} onClick={() => askBridge.setContext("public")}>
+              Public analytics
+            </button>
+            <button type="button" aria-pressed={!!link} onClick={() => askBridge.setContext("workspace")}>
+              My data
+            </button>
+          </div>
+        ) : (
+          <p className="hint">
+            To ask about your own laboratory or ED data, build an analysis in{" "}
+            <a
+              href={hrefFor(WORKSPACE_PAGE.slug)}
+              onClick={(e) => {
+                e.preventDefault();
+                onGo(WORKSPACE_PAGE.slug);
+              }}
+            >
+              {WORKSPACE_PAGE.nav}
+            </a>
+            .
+          </p>
+        )}
+      </div>
 
       <div className={`ask-layout ${wide ? "is-wide" : ""}`}>
         <section className="ask-main card" aria-labelledby="ask-conv-h">
@@ -270,7 +325,7 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
             <h2 id="ask-conv-h" className="ask-bar-title">
               Conversation
             </h2>
-            <span className="tier-badge" data-testid="ask-tier" title={manifest.data_tier.scope_note}>
+            <span className="tier-badge" data-testid="ask-tier" title={link ? link.sourceLabel : manifest.data_tier.scope_note}>
               {tier}
             </span>
             <span className="ask-session-note">Session only · cleared on refresh</span>
@@ -318,7 +373,7 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
             }}
           >
             <label htmlFor="ask-input" className="ask-label">
-              Ask a question about the governed metrics
+              {link ? "Ask a question about your analysis" : "Ask a question about the governed metrics"}
             </label>
             <div className="ask-input-row">
               <input
@@ -329,7 +384,7 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
                 maxLength={MAX_QUESTION_LENGTH}
                 autoComplete="off"
                 spellCheck
-                placeholder="e.g. Which lab priority has longer turnaround time?"
+                placeholder={link ? `e.g. ${reg?.starters[0] ?? "What is the median turnaround time?"}` : "e.g. Which lab priority has longer turnaround time?"}
                 aria-describedby="ask-hint"
                 onChange={(e) => setText(e.target.value)}
                 disabled={!reg}
@@ -338,10 +393,17 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
                 {state.pending ? "Answering…" : "Ask"}
               </button>
             </div>
-            <p id="ask-hint" className="hint">
-              Each question maps to {reg ? `one of ${reg.intents.length}` : "a"} registered intent{reg ? "s" : ""}, never to free SQL. Follow-ups such as “What about P90?” use the
-              previous question. Calendar, clinical and patient-level questions are declined.
-            </p>
+            {link ? (
+              <p id="ask-hint" className="hint">
+                Each question maps to a registered workspace intent over approved metrics, never to free SQL, and is answered in this browser without an external AI model.
+                Follow-ups such as “What about P90?” use the previous question. Clinical, causal and record-level questions are declined.
+              </p>
+            ) : (
+              <p id="ask-hint" className="hint">
+                Each question maps to {reg?.intents ? `one of ${reg.intents}` : "a"} registered intent{reg?.intents ? "s" : ""}, never to free SQL. Follow-ups such as “What about P90?”
+                use the previous question. Calendar, clinical and patient-level questions are declined.
+              </p>
+            )}
           </form>
 
           {state.turns.length > 0 && reg && <Starters starters={reg.starters} onAsk={ask} compact disabled={state.pending} />}
@@ -349,7 +411,7 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
 
         {wide && (
           <aside className="ask-aside card" aria-labelledby="evidence-h" data-testid="evidence-aside">
-            <EvidencePanel answer={selected} registry={registry} tierLabel={tier} headingId="evidence-h" />
+            <EvidencePanel answer={selected} registry={evRegistry} tierLabel={tier} headingId="evidence-h" foot={foot} />
           </aside>
         )}
       </div>

@@ -47,6 +47,17 @@ Internal developer queries are not suppressed: they show the value with its n an
 
 **About the n < 11 threshold.** It is an **H-Analyze project policy**: a conservative way to meet DUA clause 2 ("avoid disclosure of the identity of any individual"). The DUA has no small-cell clause, and no authoritative source read in Phases 1–2 sets a number. The threshold may be tightened, but not relaxed without a new ADR.
 
+## Users' own files (Healthcare Data Workspace)
+
+[ADR-011](adr/ADR-011-local-healthcare-data-workspace.md), [workspace.md](workspace.md#privacy).
+
+- A file selected in **Analyze Your Data** is processed locally in the visitor's browser (DuckDB-Wasm) and is **not uploaded by H-Analyze**. It is never sent to GitHub, GitHub Pages, PhysioNet, an AI service or any other external service. The built site's Content-Security-Policy restricts connections to its own origin.
+- Nothing from the file is persisted. There is no localStorage, sessionStorage, IndexedDB or cookie use. A refresh or *Clear workspace* releases it.
+- Columns that look like personal information are detected conservatively, hidden and excluded. Detection is not guaranteed.
+- The public application is intended for analytical evaluation. Users are told not to use identifiable patient information or protected health information unless their environment has been reviewed and approved for that use. H-Analyze makes no HIPAA or similar compliance claim.
+- Workspace results are the user's own and are not disclosure-controlled for publication. Small groups are marked unstable, not withheld. Downloads contain aggregates and the mapping, never rows.
+- Repository fixtures for the workspace are synthetic and generated (`data/fixtures/synthetic/workspace/`).
+
 ## AI / LLM rule
 
 PhysioNet's current guidance (2025-09-24) requires zero data retention by third-party LLM services and strongly recommends local LLMs. Therefore:
@@ -55,7 +66,7 @@ PhysioNet's current guidance (2025-09-24) requires zero data retention by third-
 - **Ask H-Analyze (Phase 6, [ADR-010](adr/ADR-010-ask-h-analyze.md)) sends nothing to any model.** It is a deterministic question layer in the browser. It reads only the published open-demo snapshot: the intent registry and evidence objects that the export takes from the same disclosure-protected results as the dashboard. It has no access to rows, writes no SQL, stores no conversation (memory only, cleared on refresh) and needs no key or server.
 - Ask H-Analyze cannot reveal a withheld cell. A withheld or empty cell yields no evidence object, only its label and public status. Withheld groups are never ranked. The public-safety scan cross-checks every evidence object against a shown published cell.
 - A future AI layer may work only on **approved aggregate query results, governed metrics and safe analytical summaries**, behind a server that holds any key, with its output validated against the intent registry. It has no access to raw tables and does not generate free-form SQL against credentialed data.
-- The public application's question layer runs on the **open-demo** analytical layer only.
+- The public application's question layer runs on the **open-demo** analytical layer only. Its **My data** context (ADR-011) answers from a visitor's own file, in that visitor's browser, with the same deterministic method; nothing is sent to any model.
 - AI on any credentialed-tier output is disabled until an ADR documents a configuration that meets the guidance.
 
 ## Attribution (ODbL §4.3)

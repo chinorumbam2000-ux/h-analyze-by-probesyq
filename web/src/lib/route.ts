@@ -59,6 +59,16 @@ export const ASK_PAGE: PageDef = {
     "Ask questions about the governed healthcare metrics in H-Analyze. Every numerical answer is grounded in approved analytical results.",
 };
 
+/** Healthcare Data Workspace: the user's own file, analysed locally in the browser (ADR-011). */
+export const WORKSPACE_PAGE: PageDef = {
+  slug: "workspace",
+  product: "",
+  nav: "Analyze Your Data",
+  heading: "Healthcare Data Workspace",
+  question:
+    "Analyze your own laboratory turnaround or emergency department flow data. Your file is processed locally in this browser and is not uploaded by H-Analyze.",
+};
+
 export function pageForProduct(product: string): PageDef | undefined {
   return PAGES.find((p) => p.product === product);
 }
@@ -75,7 +85,7 @@ const FOCUS = "focus";
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, "");
   const [path, query = ""] = raw.split("?");
-  const page = path === ASK_PAGE.slug ? ASK_PAGE : (PAGES.find((p) => p.slug === path) ?? PAGES[0]);
+  const page = path === ASK_PAGE.slug ? ASK_PAGE : path === WORKSPACE_PAGE.slug ? WORKSPACE_PAGE : (PAGES.find((p) => p.slug === path) ?? PAGES[0]);
   const params = new URLSearchParams(query);
   const first = [...params.entries()].find(([k]) => k !== FOCUS);
   const focus = params.get(FOCUS);

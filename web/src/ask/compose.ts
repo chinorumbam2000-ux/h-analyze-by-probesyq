@@ -22,6 +22,8 @@ export interface AnswerGroup {
   statusLabel?: string | null;
   status?: string | null;
   target?: string | null;
+  /** How the target is named in the answer ("illustrative target" by default). */
+  targetName?: string;
 }
 
 export interface MetaEvidence {

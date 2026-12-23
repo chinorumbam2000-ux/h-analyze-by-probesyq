@@ -1,7 +1,7 @@
 // Table view of any governed result: the text alternative of every chart, and the form of
 // table visuals. Cells are the snapshot's display strings.
 import type { Result, Row, Visual } from "../data/types";
-import { STATUS_ICON, cellText, dimLabel, isWithheld, nText } from "../lib/present";
+import { STATUS_ICON, cellText, dimLabel, isWithheld, nText, targetName } from "../lib/present";
 
 function Cell({ row, m }: { row: Row; m: string }) {
   const c = row.values[m];
@@ -10,7 +10,7 @@ function Cell({ row, m }: { row: Row; m: string }) {
     <td className={isWithheld(c) ? "cell-withheld" : "num"}>
       {cellText(c)}
       {t?.status && (
-        <span className={`ml-1 status-text-${t.status}`} title={`${t.status_label} (illustrative target ${t.threshold} min)`}>
+        <span className={`ml-1 status-text-${t.status}`} title={`${t.status_label} (${targetName(t)} ${t.threshold} min)`}>
           <span aria-hidden="true">{STATUS_ICON[t.status]}</span>
           <span className="sr-only"> {t.status_label}</span>
         </span>

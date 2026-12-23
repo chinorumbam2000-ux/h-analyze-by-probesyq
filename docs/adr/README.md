@@ -12,5 +12,6 @@
 | [ADR-008](ADR-008-public-disclosure-control.md) | Public disclosure control: complementary suppression with an exact audit | Accepted |
 | [ADR-009](ADR-009-static-dashboard-delivery.md) | Recruiter dashboard: React + ECharts on a build-time static snapshot, GitHub Pages | Accepted |
 | [ADR-010](ADR-010-ask-h-analyze.md) | Ask H-Analyze: a deterministic semantic question layer over the published governed results | Accepted |
+| [ADR-011](ADR-011-local-healthcare-data-workspace.md) | Healthcare Data Workspace: users' own workflow files, analysed locally in the browser | Accepted |
 
 New decisions: copy the structure of an existing ADR, number it sequentially, and link it here and from the blueprint's amendment table if it changes the blueprint.

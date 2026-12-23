@@ -7,20 +7,20 @@
 
 ### Open H-Analyze
 
-**[chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)**: the live public application, free, no login, opens on the dashboard. Or go straight to **[Ask H-Analyze](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/#/ask)**.
+**[chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)**: the live public application, free, no login, opens on the dashboard. Or go straight to **[Ask H-Analyze](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/#/ask)** or **[Analyze Your Data](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/#/workspace)**.
 
 ### Explore the Source
 
 You are in it: **[github.com/chinorumbam2000-ux/h-analyze-by-probesyq](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq)**
 
-H-Analyze is a **healthcare analytics platform** combining analytics engineering, business intelligence and governed natural-language analytics on real open healthcare data. It turns emergency department and laboratory records from the MIMIC-IV open sample into tested dbt models, governed metrics and disclosure-safe data products, then presents them as an interactive dashboard and a question-answering view whose every number shows its evidence.
+H-Analyze is a **healthcare analytics platform** combining analytics engineering, business intelligence and governed natural-language analytics on real open healthcare data. It turns emergency department and laboratory records from the MIMIC-IV open sample into tested dbt models, governed metrics and disclosure-safe data products, then presents them as an interactive dashboard and a question-answering view whose every number shows its evidence. The **Healthcare Data Workspace** applies the same governed method to a visitor's own laboratory or ED file, processed locally in the browser.
 
 | | |
 |---|---|
 | **What is it?** | A working analytics product: a reproducible dbt + DuckDB pipeline, a governed metric layer, a five-page BI dashboard and Ask H-Analyze, published as a public static site. |
 | **What problem does it solve?** | Turnaround-time performance, bottlenecks and data quality are hard to evaluate consistently when operational data is spread across many tables and workflows. H-Analyze defines each measure once and computes it the same way everywhere. |
 | **What does it demonstrate?** | Dimensional modelling, dbt, governed metrics, data-quality reconciliation, disclosure control, BI design and evidence-grounded natural-language analytics, with CI on every change. |
-| **Can I use it?** | Yes, in the browser, with nothing to install. The public application runs on the 100-patient MIMIC-IV open sample and is labelled **MIMIC-IV Open Sample · Public Analytics** on every page. |
+| **Can I use it?** | Yes, in the browser, with nothing to install. **Public Analytics** runs on the 100-patient MIMIC-IV open sample and is labelled **MIMIC-IV Open Sample · Public Analytics**. **Analyze Your Data** analyses your own laboratory or ED file locally in the browser, or a synthetic sample. |
 
 [![H-Analyze Executive Overview](docs/screenshots/executive-overview.png)](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)
 
@@ -50,7 +50,10 @@ Interactive Dashboard      five BI pages with cross-filtering
 Ask H-Analyze              plain-English questions answered from the same results
 ```
 
-## What You Can Explore
+## Public Analytics
+
+Governed ED and laboratory turnaround metrics from the published pipeline, on the de-identified MIMIC-IV open sample:
+
 
 | Page | What it answers |
 |---|---|
@@ -62,6 +65,19 @@ Ask H-Analyze              plain-English questions answered from the same result
 | **Ask H-Analyze** | Questions such as *"Which lab priority has longer turnaround time?"*, with the evidence behind every number |
 
 More screenshots: [ED Flow, filtered to ESI 2](docs/screenshots/ed-flow-filtered.png) · [Laboratory Performance](docs/screenshots/laboratory-performance.png) · [Workflow Bottlenecks](docs/screenshots/workflow-bottlenecks.png) · [Data Quality & Pipeline](docs/screenshots/data-quality-pipeline.png) · [Ask H-Analyze](docs/screenshots/07-ask-h-analyze.png) · [phone](docs/screenshots/mobile-overview.png).
+
+## Healthcare Data Workspace
+
+**Analyze Your Data** lets a visitor run the H-Analyze method on their own laboratory turnaround or ED encounter file (CSV, XLSX or Parquet). The file is processed locally in this browser with DuckDB-Wasm and is not uploaded by H-Analyze.
+
+1. **Data:** choose the workflow, select a file or a synthetic sample, and review the profile. Columns that look like personal information are detected, hidden and excluded.
+2. **Mapping:** confirm what each column means. Suggestions come with a confidence and a reason. An ambiguous timestamp is never guessed: H-Analyze asks *"What does this timestamp represent?"*. Calendar trends are enabled only if the dates are confirmed as real operational dates.
+3. **Quality:** every row is ready, flagged or excluded with a reason, and the counts reconcile.
+4. **My Analysis:** a dashboard generated from the workflow, measures and mapped categories, with medians and P90 computed from detail records. No target applies unless you enter a **User-provided target**. *Ask H-Analyze* answers about **My uploaded data** from approved workspace metrics, with evidence.
+
+No login, no backend, no external AI model and nothing persisted: a refresh or *Clear workspace* forgets everything. Downloads contain aggregates and the mapping, never rows. Tested up to 1,000,000 CSV rows. Guide, limits and privacy design: [docs/workspace.md](docs/workspace.md) and [ADR-011](docs/adr/ADR-011-local-healthcare-data-workspace.md).
+
+> H-Analyze's public application is intended for analytical evaluation. Do not use identifiable patient information or protected health information unless the environment has been appropriately reviewed and approved for that use.
 
 ## Why This Project Matters
 
@@ -81,6 +97,13 @@ open MIMIC sample files ──► checksum-verified download ──► DuckDB ra
    ──► disclosure-audited public snapshot ──► React dashboard on GitHub Pages
                                           └──► Ask H-Analyze: question → registered intent → evidence
 ```
+
+H-Analyze runs in two execution modes:
+
+| Mode | Engine | Data |
+|---|---|---|
+| **Published analytics** | Python + dbt + DuckDB at build time → static, disclosure-audited snapshot | Open MIMIC-IV sample |
+| **Local workspace** | DuckDB-Wasm in a Web Worker in the visitor's browser (dbt does not run in the browser) | The visitor's own file, in memory only |
 
 Details: [docs/architecture.md](docs/architecture.md) and the decision records in [docs/adr/](docs/adr/).
 
@@ -140,7 +163,7 @@ Every source row is reconciled from raw to staging: 112,440 rows, 0 lost. Public
 
 ## Technology
 
-Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · uv · pytest · React 19 · TypeScript · Vite · ECharts · Vitest · Playwright · GitHub Actions · GitHub Pages. Versions are pinned in `uv.lock`, `analytics/dbt/package-lock.yml` and `web/package-lock.json` ([ADR-005](docs/adr/ADR-005-analytics-toolchain.md)).
+Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · DuckDB-Wasm · SheetJS · uv · pytest · React 19 · TypeScript · Vite · ECharts · Vitest · Playwright · GitHub Actions · GitHub Pages. Versions are pinned in `uv.lock`, `analytics/dbt/package-lock.yml` and `web/package-lock.json` ([ADR-005](docs/adr/ADR-005-analytics-toolchain.md)).
 
 ## Testing
 
@@ -148,6 +171,7 @@ Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · uv · pytest ·
 - **pytest:** covers the pipeline, the governed query layer and the disclosure audit, on synthetic fixtures with exact expected values and on the open sample.
 - **Frontend:** unit and data-consistency tests (Vitest), plus browser tests at 1440, 1024, 820 and 390 px (Playwright).
 - **Ask H-Analyze:** a golden question set pins the chosen intent and evidence for each question, never the prose.
+- **Healthcare Data Workspace:** the real DuckDB-Wasm engine runs in the unit tests, with hand-computed statistics (including a proof that no median is a median of medians), every quality reason code and Ask intents. The browser tests intercept every network request to prove a selected file's contents never leave the page.
 - **CI:** runs on Linux and Windows with no secrets. The site deploys only after CI passes and its own tests and public-safety scan succeed.
 
 The live site's **About & technical proof** dialog (Technical proof tab) shows the test and pipeline counts from the build that produced it.
@@ -193,6 +217,7 @@ npm test && npm run build && npx playwright test
 - **Open data only:** the public build uses the openly accessible [MIMIC-IV Clinical Database Demo](https://doi.org/10.13026/dp1f-ex47) and [MIMIC-IV-ED Demo](https://doi.org/10.13026/jzz5-vs76) datasets (v2.2, 100 patients), downloaded from PhysioNet at build time. No source data is stored in this repository, and test fixtures are synthetic.
 - **Aggregates only:** the browser receives disclosure-controlled aggregate tables. There are no patient-level rows, identifiers, timestamps or drill-down.
 - **A public sample:** results describe this sample, not hospital-wide performance or a benchmark, and every target is an illustrative target, not a clinical standard.
+- **Your own data in the workspace** is processed locally in your browser and is not uploaded, stored or sent to an AI service. The public application is intended for analytical evaluation, not for identifiable patient information.
 - **Credentialed MIMIC data** stays on the builder's machine under the PhysioNet Data Use Agreement, and is never sent to GitHub, CI, hosting or any AI service ([data policy](docs/data-policy.md)).
 
 > Contains information from [MIMIC-IV-ED Demo](https://doi.org/10.13026/jzz5-vs76) (v2.2) and [MIMIC-IV Clinical Database Demo](https://doi.org/10.13026/dp1f-ex47) (v2.2), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
@@ -208,8 +233,9 @@ npm test && npm run build && npx playwright test
 | [Analytical API contract](docs/analytical-api-contract.md) | Request, result, disclosure and tier semantics |
 | [Dashboard requirements](docs/dashboard-requirements.md) | Pages, chart-to-question matrix, colour system, cross-filtering |
 | [Ask H-Analyze](docs/ask-h-analyze.md) | Supported questions, evidence grounding, declines, why no free SQL |
+| [Healthcare Data Workspace](docs/workspace.md) | Analyze Your Data: files, mapping, quality rules, metrics, privacy, performance |
 | [Data policy](docs/data-policy.md) | Open vs credentialed data, disclosure control, AI data rule |
-| [Decision records](docs/adr/) | ADR-001 to ADR-010 |
+| [Decision records](docs/adr/) | ADR-001 to ADR-011 |
 | [Master blueprint](docs/master-blueprint.md) · [Dataset selection](docs/dataset-selection.md) | The original plan and dataset evaluation |
 
 ## About the Builder

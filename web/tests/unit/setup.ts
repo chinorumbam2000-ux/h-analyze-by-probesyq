@@ -7,7 +7,8 @@ class RO {
   disconnect() {}
 }
 (globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
-if (!HTMLDialogElement.prototype.showModal) {
+// Workspace engine tests run in the node environment (no DOM).
+if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
