@@ -65,7 +65,7 @@ jobs:
 
       - name: Copy snapshot into the site
         run: node web/scripts/copy-snapshot.mjs
-      - name: Frontend typecheck and unit tests (incl. data-consistency pins)
+      - name: Frontend typecheck and unit tests (incl. data-consistency pins and Ask H-Analyze golden questions)
         working-directory: web
         run: |
           npx tsc -b
@@ -73,7 +73,7 @@ jobs:
       - name: Build the site
         working-directory: web
         run: npx vite build
-      - name: Browser tests (4 viewports, filters, tooltips, console errors, no identifiers)
+      - name: Browser tests (4 viewports, filters, tooltips, Ask H-Analyze, console errors, no identifiers)
         working-directory: web
         run: |
           npx playwright install --with-deps chromium

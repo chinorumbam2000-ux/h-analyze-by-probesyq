@@ -12,7 +12,9 @@ reports any:
   (whole-definition accounting cells, marked disclosure: accounting, are exempt);
 - complete 1-D breakdown with exactly one withheld cell next to a shown total
   (the subtraction leak complementary suppression exists to prevent);
-- published number equal to a real entity id of the warehouse (when ids are supplied).
+- published number equal to a real entity id of the warehouse (when ids are supplied);
+- Ask H-Analyze evidence object that does not restate a shown published cell exactly, or an
+  unavailable-cell entry that carries a number.
 
 `h-analyze scan-public <dir>` runs it on a snapshot or on web/dist; CI fails on any finding.
 """
@@ -156,6 +158,52 @@ def _results_in(doc: Any, path: str) -> Iterable[tuple[str, dict[str, Any]]]:
             yield p, value
 
 
+EVIDENCE_KEYS = {"metric", "value", "sample_size", "source_query_id"}
+SHOWN_STATUSES = {"ok", "below_display_min_n"}
+
+
+def _dims_key(dims: dict[str, Any]) -> tuple:
+    return tuple(sorted((k, v["label"] if isinstance(v, dict) else v) for k, v in dims.items()))
+
+
+def _evidence_problems(documents: dict[str, Any]) -> list[str]:
+    """Ask H-Analyze evidence must restate shown published cells exactly, and nothing else.
+
+    Every evidence object must match a SHOWN cell of a published result (same query id,
+    grouping, metric, value and n); an entry listing an unavailable cell must carry no number.
+    So the evidence files cannot hold a withheld value, an unpublished number or a new figure.
+    """
+    shown: dict[tuple, tuple[Any, Any]] = {}
+    for name, doc in documents.items():
+        for _path, res in _results_in(doc, name):
+            qid = res.get("query_id")
+            rows = [(_dims_key(r.get("dimensions") or {}), r) for r in res.get("rows") or []]
+            if res.get("totals"):
+                rows.append((("__total__",), res["totals"]))
+            for dkey, row in rows:
+                for mk, cell in (row.get("values") or {}).items():
+                    if _is_cell(cell) and cell["status"] in SHOWN_STATUSES:
+                        shown[(qid, dkey, mk)] = (cell["value"], cell["n"])
+    problems = []
+    for name, doc in documents.items():
+        for path, key, value in _walk(doc, name):
+            if key == "unavailable" and isinstance(value, list):
+                for i, u in enumerate(value):
+                    nums = [k for k, x in (u or {}).items()
+                            if isinstance(x, (int, float)) and not isinstance(x, bool)]
+                    if nums or (u or {}).get("status") in SHOWN_STATUSES:
+                        problems.append(
+                            f"{path}[{i}]: unavailable-cell entry carries a number or a shown status")
+            if not (isinstance(value, dict) and EVIDENCE_KEYS <= set(value)):
+                continue
+            total = value.get("scope") == "total"
+            dkey = ("__total__",) if total else _dims_key(value.get("dimensions") or {})
+            hit = shown.get((value["source_query_id"], dkey, value["metric"]))
+            if hit is None or hit != (value["value"], value["sample_size"]):
+                problems.append(f"{path}: evidence object not backed by a shown published cell")
+    return problems
+
+
 def scan_documents(documents: dict[str, Any], *, id_values: set[int] | None = None) -> list[str]:
     """Scan snapshot documents {relative path: parsed JSON}. Returns problems (empty = safe)."""
     registry = documents.get("registry.json") or {}
@@ -174,7 +222,7 @@ def scan_documents(documents: dict[str, Any], *, id_values: set[int] | None = No
             for path, _key, value in _walk(doc, name):
                 if isinstance(value, int) and not isinstance(value, bool) and value in id_values:
                     problems.append(f"{path}: number equals a warehouse entity id")
-    return problems + checker.problems
+    return problems + checker.problems + _evidence_problems(documents)
 
 
 def scan_directory(root: Path, *, id_values: set[int] | None = None) -> tuple[list[str], int]:
@@ -207,12 +255,12 @@ def scan_directory(root: Path, *, id_values: set[int] | None = None) -> tuple[li
                     if int(m.group(0)) in id_values:
                         problems.append(f"{rel}: number {m.group(0)} equals a warehouse entity id")
     if documents:
-        # A built site keeps the snapshot under data/; scan it with its own registry.
+        # A built site keeps the snapshot under data/; scan each snapshot (the folder holding its
+        # manifest.json) as one unit with its own registry, Ask evidence included.
         groups: dict[str, dict[str, Any]] = {}
         for rel in documents:
-            prefix = rel.rsplit("registry.json", 1)[0] if rel.endswith("registry.json") else None
-            if prefix is not None:
-                groups[prefix] = {}
+            if rel == "manifest.json" or rel.endswith("/manifest.json"):
+                groups[rel[: -len("manifest.json")]] = {}
         if not groups:
             groups[""] = {}
         for rel, doc in documents.items():

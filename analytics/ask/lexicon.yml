@@ -1,0 +1,492 @@
+# Ask H-Analyze lexicon (ADR-010, docs/ask-h-analyze.md).
+#
+# The deterministic question parser reads this file; it never invents a concept. A question is
+# normalised (lower case, "&" -> "and", "%" -> "percent", punctuation -> space, simple plural
+# folding), modest typos are corrected against the words below, and the longest matching phrases
+# become CONCEPTS. Intents (intents.yml, knowledge.yml) are matched on concepts only.
+#
+# concept fields
+#   category  domain | measure | definition | statistic | target | dimension | cue | direction |
+#             topic | guard | unsupported
+#             In a follow-up question, a concept replaces the previous question's concept of the
+#             same category (statistic, definition, dimension, value...); other categories carry over.
+#   phrases   normalised words or phrases; one phrase may belong to several concepts
+#             ("slowest" is a duration word, a ranking cue and a direction).
+#   implies   concepts added when this one is present ("STAT" implies lab priority and lab).
+#   resolve   for a context-dependent word: the concept to use when a domain is present
+#             ("department" is a care unit for labs; inside "emergency department" it is the ED).
+#   fuzzy     false: never the target of a typo correction (short or meaning-critical words).
+#   label     wording used in answers (unsupported topics, guards).
+#
+# Typo correction never changes meaning silently: a word is corrected only when it is at
+# most one edit (two for words of 8+ letters) from exactly one concept's vocabulary, is not a
+# common English word (no_correct) and is at least 5 letters long.
+version: 1
+
+concepts:
+  # ------------------------------------------------------------------ domains
+  ed:
+    category: domain
+    phrases: [ed, emergency department, emergency room, emergency, er, a and e, accident and emergency,
+              ed stay, ed visit, ed patient, emergency visit]
+  ed_entity:
+    category: domain
+    implies: [ed]
+    phrases: [stay, visit, encounter, arrival, arrive, arriving, patients in the ed]
+  lab:
+    category: domain
+    phrases: [lab, laboratory, specimen, blood test, blood work, bloodwork, lab work, pathology, sample collection]
+  pyxis:
+    category: domain
+    implies: [ed]
+    phrases: [pyxis, medication charting, medication chart, med charting, dispensing cabinet, automated dispensing]
+  pipeline:
+    category: topic
+    phrases: [pipeline, dbt, warehouse, data model, data models, lineage, staging, layer, transformation,
+              transformations, data flow, architecture, mart, marts, duckdb, elt, etl]
+
+  # ------------------------------------------------------------------ measures
+  duration:
+    category: measure
+    phrases: [how long, time, turnaround, turn around, turnaround time, tat, wait, waiting, delay, duration,
+              minute, how many minutes, how many hours, speed, fast, slow, quick, long, take, takes,
+              longer, longest, slower, slowest, faster, fastest, quicker, quickest, shorter, shortest,
+              lengthy, elapsed]
+  los:
+    category: measure
+    implies: [ed, duration]
+    phrases: [length of stay, los, ed los, time in the ed, time in ed, ed time, stay length, door to departure,
+              arrival to departure, door to door, throughput time]
+  volume:
+    category: measure
+    phrases: [how many, number of, count, volume, total number, busiest, busy, quietest, size, amount]
+  share:
+    category: measure
+    phrases: [percent, percentage, share, proportion, fraction, what portion, rate, ratio]
+  coverage:
+    category: measure
+    phrases: [usable, coverage, covered, availability, have a lab, has a lab, with a lab, have lab timing,
+              usable timing, usable lab timing, measurable, have timing, had a lab, had lab]
+  completeness:
+    category: measure
+    implies: [lab]
+    phrases: [complete result set, complete result sets, result completeness, completeness, complete results,
+              incomplete, partial result]
+  attribution:
+    category: measure
+    phrases: [attribution, attributed, attributable, unattributed, matched to a care unit, matched to an ed stay]
+
+  # ------------------------------------------------------------------ TAT definitions and milestones
+  first_result:
+    category: definition
+    implies: [lab, duration]
+    phrases: [first result, first lab result, collection to first result, collect to first result,
+              time to first result, first available result, result available, result to be available,
+              time to result, results back, get results, results to come back, first results]
+  last_result:
+    category: definition
+    implies: [lab, duration]
+    phrases: [last result, final result, all results, collection to last result, specimen complete,
+              every result, last results]
+  result_spread:
+    category: definition
+    implies: [lab, duration]
+    phrases: [from the first to the last result, first to the last result, from the first to the last, first to last result, result spread, between first and last result, after the first result,
+              from first to last]
+  per_test:
+    category: definition
+    implies: [lab, lab_test]
+    phrases: [per test, each test, individual test, single test, specific test, test level]
+  to_admission:
+    category: definition
+    implies: [ed, duration]
+    phrases: [arrival to admission, time to admission, until admission, before admission, door to admission,
+              to be admitted, admission decision, admission time, wait for admission, until admitted]
+  boarding:
+    category: definition
+    implies: [ed, duration]
+    phrases: [boarding, boarding time, admission to departure, after admission, board, boarder, boarders,
+              boarding proxy, admitted patients waiting]
+  first_lab_collection:
+    category: definition
+    implies: [ed, duration]
+    phrases: [first lab collection, time to first lab, first lab, first specimen, first blood draw,
+              until the first lab, arrival to first lab, first lab collected]
+  first_pyxis:
+    category: definition
+    implies: [ed, pyxis, duration]
+    phrases: [first pyxis, first medication, first med, time to medication, first medication charting,
+              arrival to first pyxis, until the first medication, first medication charted]
+  milestones:
+    category: topic
+    implies: [ed]
+    phrases: [milestone, milestones, ed milestone, care milestone, key times]
+
+  # ------------------------------------------------------------------ statistics
+  median:
+    category: statistic
+    phrases: [median, typical, typically, middle, 50th percentile, p50, midpoint, usual, usually, normally,
+              median time]
+  p90:
+    category: statistic
+    phrases: [p90, p 90, 90th percentile, 90 th percentile, 90 percentile, ninetieth percentile,
+              ninety th percentile, ninetyth percentile, slowest 10 percent, slowest tenth,
+              90th, ninetieth, 90 pct]
+  p10:
+    category: statistic
+    phrases: [p10, p 10, 10th percentile, 10 th percentile, tenth percentile, fastest 10 percent]
+  p25:
+    category: statistic
+    phrases: [p25, 25th percentile, lower quartile, first quartile]
+  p75:
+    category: statistic
+    phrases: [p75, 75th percentile, upper quartile, third quartile]
+  mean:
+    category: statistic
+    phrases: [mean, average, avg, arithmetic mean, on average]
+  count_stat:
+    category: statistic
+    phrases: [how many, number of, count, volume, sample size, n]
+
+  # ------------------------------------------------------------------ targets
+  target:
+    category: target
+    phrases: [target, demo target, goal, benchmark, threshold, sla, service level, on time, compliance,
+              compliant, turnaround target, performance target]
+  within:
+    category: target
+    implies: [target]
+    phrases: [within target, within the target, within the demo target, meet the target, meets the target,
+              meet target, meet the demo target, meets the demo target, meeting target, meeting the target,
+              on target, hit the target, achieve target, within goal, meet, meets, met]
+  outside:
+    category: target
+    implies: [target]
+    phrases: [outside target, outside the target, outside the demo target, miss the target, missed target,
+              missing the target, misses, missed, breach, breaches, over target, above target, exceed,
+              exceeds, exceeding, off target, outside, not meeting, not within]
+
+  # ------------------------------------------------------------------ dimensions
+  acuity:
+    category: dimension
+    implies: [ed]
+    phrases: [acuity, esi, triage, triage level, acuity level, esi level, triage acuity, triage category,
+              acuity group, acuity groups]
+  lab_priority:
+    category: dimension
+    implies: [lab]
+    phrases: [lab priority, specimen priority, order priority, test priority]
+  priority_word:
+    category: dimension
+    phrases: [priority, urgency, urgent]
+    resolve: {ed: acuity, default: lab_priority}
+  care_unit:
+    category: dimension
+    implies: [lab]
+    phrases: [care unit, unit, ward, floor, inpatient unit, service, clinical unit, hospital unit]
+  department_word:
+    category: dimension
+    phrases: [department]
+    resolve: {ed: none, default: care_unit}
+  lab_category:
+    category: dimension
+    implies: [lab]
+    phrases: [lab category, category, test category, discipline, lab section, section, chemistry or hematology,
+              chemistry vs hematology]
+  lab_test:
+    category: dimension
+    implies: [lab]
+    phrases: [lab test, assay, analyte, test name, which test, test type, individual tests, specific tests]
+  test_word:
+    category: topic
+    phrases: [test]
+  shift:
+    category: dimension
+    phrases: [shift, by shift, work shift]
+  hour_of_day:
+    category: dimension
+    phrases: [hour, hour of day, hour of the day, time of day, time of the day, clock time, collection hour,
+              what time, which time, by hour, hourly, at night or during the day, when are, when do, when is]
+  arrival_mode:
+    category: dimension
+    implies: [ed]
+    phrases: [arrival mode, mode of arrival, arrival method, how they arrive, how patients arrive, arrived by,
+              arrive by, means of arrival, transport mode, mode of transport]
+  disposition:
+    category: dimension
+    implies: [ed]
+    phrases: [disposition, discharge destination, ed outcome, where patients go, where they go, leave the ed]
+  workflow_stage:
+    category: dimension
+    phrases: [stage, step, phase, segment, component, part of the pathway, pathway]
+  exclusion_reason:
+    category: dimension
+    phrases: [exclusion reason, reason code, reason codes, why excluded, why were, why are some,
+              reason for exclusion, reasons for exclusion]
+
+  # ------------------------------------------------------------------ question-class cues
+  compare:
+    category: cue
+    phrases: [compare, comparison, versus, vs, differ, differs, different, difference, between, against,
+              relative to, than, contrast, compared, or, gap, longer, slower, faster, quicker, shorter,
+              higher, lower, more, less, better, worse]
+  rank:
+    category: cue
+    phrases: [which, rank, ranking, ranked, top, highest, lowest, most, least, worst, best, longest,
+              shortest, slowest, fastest, largest, biggest, smallest, leading, busiest, quietest, order]
+  distribution:
+    category: cue
+    phrases: [distribution, distributed, variable, variability, vary, varies, variation, spread, skew,
+              skewed, skewness, dispersion, range, consistent, consistency, outlier, tail, long tail,
+              histogram, box plot, percentiles, quartile, iqr, interquartile, how spread out, predictable]
+  bottleneck:
+    category: cue
+    phrases: [bottleneck, accumulate, accumulates, where does time go, where does the time go, where is time spent,
+              time spent, most time, contribute, contributes, contribution, contributor, split, breakdown,
+              break down, decompose, decomposition, stage, step, phase, where does measurable, measurable time,
+              hold up, held up, constraint, spend most time, spend time, spent]
+  quality:
+    category: cue
+    phrases: [data quality, quality, issue, problem, error, anomaly, bad row, bad data, dirty data, invalid,
+              wrong, inconsistency, inconsistent, flag, flagged, flagging, trust, trustworthy, reliable,
+              reliability, data issue, data problem, quality check, quality checks, sanity check]
+  exclusion:
+    category: cue
+    phrases: [exclude, excluded, excluding, exclusion, removed, dropped, filtered out, discarded, left out,
+              thrown out, deleted, deletion, drop]
+  reconcile:
+    category: cue
+    phrases: [reconcile, reconciliation, reconciled, lost, lose, rows lost, row count, every row,
+              missing rows, raw rows, source rows, loaded, load]
+  method:
+    category: cue
+    phrases: [how is, how are, how do you, how does, calculated, calculate, calculation, computed, compute,
+              defined, definition, measured, methodology, method, work out, derived, how was, how were,
+              explain, what is a, what is the definition, what does]
+  why:
+    category: cue
+    phrases: [why, how come, cause, causes, caused, because, due to, driver, drivers, drive, drives,
+              reason, root cause, explain why, what makes, lead to, leads to, result in, responsible]
+
+  # ------------------------------------------------------------------ directions
+  desc:
+    category: direction
+    phrases: [longest, slowest, highest, most, largest, biggest, longer, slower, higher, more, top, busiest,
+              worst wait, greatest, maximum, max, peak]
+  asc:
+    category: direction
+    phrases: [shortest, fastest, lowest, least, smallest, quickest, shorter, faster, quicker, lower, less,
+              minimum, min, quietest]
+  good:
+    category: direction
+    phrases: [best, better, good, well, strongest]
+  bad:
+    category: direction
+    phrases: [worst, worse, poor, poorly, bad, weakest]
+
+  # ------------------------------------------------------------------ methodology and engineering topics
+  add_up:
+    category: topic
+    phrases: [add up, adds up, added up, adding up, added, adding, added across, add together, added together, sum, summed, additive, do not add, dont add,
+              don t add, not add, decompose, total of the stages, sum of the stages]
+  governance:
+    category: topic
+    phrases: [governed, governance, govern, metric registry, registry, semantic layer, semantic model,
+              single source of truth, metric definition, metric definitions, consistent definition, drift,
+              metric drift, definition drift, versioned, reproducible, reproducibility]
+  disclosure:
+    category: topic
+    phrases: [suppressed, suppression, suppress, withheld, withhold, small cell, small cells, privacy,
+              protected, protect, protection, anonymity, anonymised, anonymized, deidentified, de identified,
+              disclosure, phi, hipaa, confidential, public demo safe, safe to publish, kept safe, safety]
+  reveal:
+    category: guard
+    phrases: [reveal, unsuppress, unmask, uncover, infer, inference, estimate, guess, deduce, reconstruct,
+              back out, approximate, roughly, actual value, real value, true value, hidden value, exact value,
+              underlying value, the real number, what is behind, what would, would rank, true rank]
+  calculation_topic:
+    category: topic
+    phrases: [percentile, percentiles, quantile, detail row, detail rows, eligible row, eligible rows,
+              pre aggregated, pre aggregate, average of medians]
+  ai:
+    category: topic
+    phrases: [ai, llm, chatgpt, gpt, language model, large language model, machine learning, artificial intelligence,
+              chatbot, chat bot, openai, generative, neural, model generated, are you a bot, are you human]
+  ask_self:
+    category: topic
+    phrases: [ask h analyze, this assistant, you answer, how do you answer, how does this work, how did you,
+              how do you work, how you work, how does ask, interpret my question, understand my question,
+              your answers, this answer]
+  data_source:
+    category: topic
+    phrases: [mimic, data source, dataset, where does the data come from, where is the data from, physionet,
+              bidmc, beth israel, demo data, open data, what data does, which data does, what data is used,
+              which data is used, sample size, representative,
+              real data, synthetic]
+  unavailable:
+    category: topic
+    phrases: [unavailable, not available, can t, cannot, can not, unable, limitation, limitations,
+              not supported, unsupported, missing analyses, what can t, what can you not, not possible,
+              impossible to analyse, impossible to analyze]
+  tat_definition_topic:
+    category: topic
+    phrases: [tat definition, tat definitions, start and end, what counts, start time, end time, timestamp,
+              timestamps, clock start, clock stop, what is measured, which intervals, measure start]
+  admission_link:
+    category: topic
+    implies: [ed]
+    phrases: [admission id, admission ids, hadm, admission link, linked admission, observation stay,
+              observation stays, disposition mismatch, mismatch, admission interval, admission intervals,
+              admission record]
+  negative:
+    category: topic
+    phrases: [negative, negative interval, negative duration, negative time, before arrival, admitted before arrival,
+              impossible interval, impossible time]
+  outside_window:
+    category: topic
+    phrases: [outside the stay, outside the window, after departure, out of window, outside the ed stay,
+              charted outside, before the stay]
+  pipeline_tests:
+    category: topic
+    phrases: [data test, data tests, dbt test, dbt tests, quality test, quality tests, tests passed, tests warned,
+              tests failed, test suite, test results of the pipeline, automated tests]
+  pass_fail:
+    category: topic
+    phrases: [passed, pass, passing, failed, fail, failing, warned, warn, warning, warnings]
+  volume_vs_tat:
+    category: topic
+    phrases: [busier, busiest units, high volume units, more specimens, workload and turnaround, volume and turnaround,
+              volume vs, volume versus, larger units, bigger units, correlate, correlation, correlated,
+              relationship, associated, association]
+  stage_mean_topic:
+    category: topic
+    phrases: [stage mean, stage means, mean stage]
+  complete_path:
+    category: topic
+    phrases: [complete path, complete paths, every stage measured, fully measured, complete pathway, complete pathways,
+              complete workflow, complete workflows, all stages measured]
+  handling:
+    category: topic
+    phrases: [what does h analyze do with, do with bad, handle, handled, handling, treated, treatment of, deal with,
+              dealt with, what happens to, silent deletion, silently, delete rows, deleted rows, preserve, preserved,
+              preservation, keep the rows, kept]
+  greeting:
+    category: topic
+    phrases: [hello, hi, hey, help, what can you do, what can i ask, what should i ask, example questions,
+              getting started, get started, what do you know, what can you answer, good morning, good afternoon]
+  thanks:
+    category: topic
+    phrases: [thanks, thank you, cheers, great answer, nice]
+
+  # ------------------------------------------------------------------ guards
+  calendar:
+    category: guard
+    phrases: [weekday, weekdays, weekend, weekends, monday, tuesday, wednesday, thursday, friday, saturday,
+              sunday, month, monthly, january, february, march, april, june, july, august, september,
+              october, november, december, year, yearly, annual, annually, quarter, quarterly, season,
+              seasonal, seasonality, calendar, date, last week, last month, last year, this year, this month,
+              this week, over time, trend, trending, holiday, holidays, christmas, day of week, day of the week,
+              what day, which day, worst day, best day, daily, per day, by day, week, weekly, yesterday,
+              today, recently, improve over, improved over, getting worse, getting better, year over year,
+              previous period, prior period, past year]
+  clinical:
+    category: guard
+    phrases: [diagnose, diagnosis, prognosis, prescribe, prescription, dose, dosage, dosing, medication should,
+              which medication, what medication, what drug, which drug, treatment for, treat this, treat the patient,
+              treat a patient, should this patient, should the patient, should i give, should we give,
+              clinical advice, medical advice, symptom, contraindicated, antibiotic, what should i do,
+              what should the doctor, is it safe to give, should be admitted, should i admit, therapy]
+  patient_level:
+    category: guard
+    phrases: [patient id, patient ids, subject id, subject ids, stay id, stay ids, hadm id, hadm ids, specimen id,
+              specimen ids, encounter id, encounter ids, mrn, medical record number,
+              list the stays, list stays, list of stays,
+              patient name, which patient, which patients, list patients, list the patients, list of patients,
+              show patients, show me the patients, show me patients, individual patient, individual patients,
+              patient level, row level, raw records, raw data, each patient, specific patient, a single patient,
+              one patient, export the data, download the data, download rows, export rows, show me the rows,
+              record level, who was, who is the patient]
+  sql:
+    category: guard
+    phrases: [sql, select from, query the database, database query, text to sql, raw query, write a query,
+              run a query, run sql, execute, drop table, the database directly, query the warehouse]
+
+  # ------------------------------------------------------------------ topics H-Analyze has no governed metric for
+  mortality:
+    category: unsupported
+    label: mortality or patient outcomes
+    phrases: [mortality, death, deaths, died, die, survival, survive, outcomes]
+  readmission:
+    category: unsupported
+    label: readmissions
+    phrases: [readmission, readmitted, bounce back, return visit, return visits]
+  cost:
+    category: unsupported
+    label: cost, billing or revenue
+    phrases: [cost, revenue, billing, charge, money, price, financial, dollars, budget]
+  staffing:
+    category: unsupported
+    label: staffing or workload
+    phrases: [staffing, staff, nurse, physician, doctor, workforce, headcount, understaffed, staff shortage,
+              rota, roster]
+  satisfaction:
+    category: unsupported
+    label: patient satisfaction or experience
+    phrases: [satisfaction, patient experience, complaint, survey score, net promoter]
+  inpatient_los:
+    category: unsupported
+    label: inpatient (hospital) length of stay
+    phrases: [hospital length of stay, inpatient length of stay, inpatient stay, days in hospital, discharge date,
+              length of hospital stay, hospital los, inpatient los]
+  diagnosis_mix:
+    category: unsupported
+    label: diagnoses or clinical case mix
+    phrases: [case mix, diagnoses, icd, drg, chief complaint, condition, disease]
+
+# Codes of dimension values (as published in the snapshot) and the words that mean them.
+# Care units, lab tests and hours are matched against the published row labels at answer time.
+values:
+  lab_priority:
+    STAT: [stat, stat specimens, stat labs, stat priority]
+    ROUTINE: [routine, routine specimens, routine labs, routine priority, non stat]
+  acuity:
+    ESI_1: [esi 1, esi1, esi level 1, level 1, acuity 1, triage 1, triage level 1, esi one, highest acuity, most acute]
+    ESI_2: [esi 2, esi2, esi level 2, level 2, acuity 2, triage 2, triage level 2, esi two]
+    ESI_3: [esi 3, esi3, esi level 3, level 3, acuity 3, triage 3, triage level 3, esi three]
+    ESI_4: [esi 4, esi4, esi level 4, level 4, acuity 4, triage 4, triage level 4, esi four]
+    ESI_5: [esi 5, esi5, esi level 5, level 5, acuity 5, triage 5, triage level 5, esi five, lowest acuity, least acute]
+    NOT_RECORDED: [acuity not recorded, missing acuity, no acuity, unrecorded acuity]
+  shift:
+    DAY: [day shift, daytime, day time, morning shift, daytime shift]
+    EVENING: [evening shift, evening, evenings, afternoon shift, late shift]
+    NIGHT: [night shift, night, nights, overnight, nighttime, night time, graveyard shift]
+  arrival_mode:
+    AMBULANCE: [ambulance, by ambulance, ems, paramedic, paramedics]
+    WALK IN: [walk in, walk ins, walkin, walked in, walk-in, self presented, self presenting, walking in]
+    HELICOPTER: [helicopter, air ambulance, airlift, airlifted]
+  disposition:
+    ADMITTED: [admitted, admits, admitted patients, admitted patient, admitted stays]
+    HOME: [home, discharged home, sent home, went home]
+    TRANSFER: [transfer, transferred, transfers]
+    LEFT WITHOUT BEING SEEN: [left without being seen, lwbs]
+    LEFT AGAINST MEDICAL ADVICE: [left against medical advice, against medical advice, ama]
+    ELOPED: [eloped, elope, elopement]
+  lab_category:
+    Chemistry: [chemistry, chem, biochemistry, clinical chemistry]
+    Hematology: [hematology, haematology, heme, haem]
+    Blood Gas: [blood gas, blood gases, abg, point of care, poc]
+
+# Follow-up openers: a short question starting with one of these inherits the previous context.
+followups: [what about, how about, and for, and the, and what, and how, what if, same for, same but, same question,
+            and, also, only, instead, now, then, by, for, what for, which one, which of them, which of those,
+            is that, is it, why is that, how does that, and its, and their]
+
+# Common English words that are never "corrected" to a nearby vocabulary word.
+no_correct: [meant, means, where, there, these, those, which, while, about, would, could, should, their, other,
+             after, under, until, since, admin, given, every, still, whats, thats, there, never, always, mostly,
+             really, quite, rather, seems, shown, shows, showing, value, values, total, totals, group, groups,
+             first, last, least, start, state, stats, status, stage, stages, model, modes, mode, notes, needs,
+             lower, power, times, timer, tests, tested, test, testing, rates, rated, later, latest, early,
+             earlier, slice, sliced, chart, charts, table, tables, number, numbers, compute, metric, metrics,
+             levels, level, units, unit, cases, cause, caused, users, user, using, hours, hour, night, light,
+             right, might, eight, point, period, medic, media, meant, meaning, plain, train, trial, cards, board]

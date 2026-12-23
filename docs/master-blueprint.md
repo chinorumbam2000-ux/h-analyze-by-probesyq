@@ -11,7 +11,7 @@
 
 > **How to use this document:** each numbered section is the source for one area of the build. Decisions that are still open are marked **OPEN**. Assumptions are marked **ASSUMPTION** and must be checked against the chosen dataset. When something changes, record the decision in an ADR (`docs/adr/`) and update this file.
 
-> **Amendments in force (Phase 5).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
+> **Amendments in force (Phase 6).** Where this blueprint conflicts with the ADRs below or with the verified findings in [dataset-selection.md](dataset-selection.md), those take precedence. The original v0.1 text is kept below and in git history; sections are not rewritten until the phase that builds them.
 >
 > | Blueprint section | Amended by | Change |
 > |---|---|---|
@@ -23,8 +23,9 @@
 > | §6 dimensional model, §7 metric layer, §9 visual design | [ADR-006](adr/ADR-006-analytical-model.md), [metrics.md](metrics.md), [dashboard-requirements.md](dashboard-requirements.md) | One interval engine; populations; partial-results rule; dimensions and facts as built; stages decompose by means only; demo targets; `dim_era` deferred |
 > | §7 metric layer, §8 API, §9 visual design | [ADR-007](adr/ADR-007-semantic-metrics-layer.md), [analytical-api-contract.md](analytical-api-contract.md), [dashboard-requirements.md](dashboard-requirements.md) | Governed registry + controlled DuckDB query engine instead of a hosted semantic layer; JSON contract; dashboard data products; public static snapshot with small-cell control |
 > | §11.5 privacy (public outputs) | [ADR-008](adr/ADR-008-public-disclosure-control.md) | Complementary suppression with an exact audit; one withheld form; whole-definition accounting exception |
-| §8 API, §15 public demo, §17 hosting (static site) | [ADR-009](adr/ADR-009-static-dashboard-delivery.md) | React + ECharts dashboard on a build-time static snapshot, deployed to GitHub Pages after CI; no backend yet; no fallback snapshot |
-| §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
+> | §8 API, §15 public demo, §17 hosting (static site) | [ADR-009](adr/ADR-009-static-dashboard-delivery.md) | React + ECharts dashboard on a build-time static snapshot, deployed to GitHub Pages after CI; no backend yet; no fallback snapshot |
+> | §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
+> | §11 AI Analytics (incl. LLM provider), §10 (FastAPI AI endpoints) | [ADR-010](adr/ADR-010-ask-h-analyze.md), [ask-h-analyze.md](ask-h-analyze.md) | Ask H-Analyze is a deterministic, registry-driven semantic question layer in the browser over the published governed results: no LLM, no text-to-SQL, no server, no key. A constrained LLM remains a documented future option behind a server |
 
 ---
 

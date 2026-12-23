@@ -1,0 +1,483 @@
+# Ask H-Analyze knowledge intents and fixed responses (ADR-010, docs/ask-h-analyze.md).
+#
+# Methodology, analytics-engineering and data-quality answers built from documentation and
+# registry metadata. Same intent schema as intents.yml (template: knowledge).
+#
+# Text never contains a hard-coded number (a test enforces it). Numbers enter only through
+# placeholders that the answer composer fills from approved sources:
+#   {ev:<product>/<visual>[@<series>]:<metric>[|<dimension>=<value>]}   an evidence object's display
+#   {n:<same reference>}                                                 that evidence object's n
+#   {list:<product>/<visual>[@<series>]:<metric>}                        every shown row: "label (display)"
+#   {meta:<key>}           public metadata from registry.json / manifest.json (counts, audit, targets)
+# Every evidence placeholder is listed in the answer's Evidence panel; withheld cells have no
+# evidence object, so a placeholder that points at one renders as "withheld".
+version: 1
+
+intents:
+  # ================================================================== Data quality
+  - key: dq_findings
+    class: data_quality
+    label: Data-quality findings
+    example: Which data-quality issues were found?
+    match:
+      any: [[quality]]
+      not: [handling, exclusion, pyxis, admission_link, negative, outside_window, pipeline_tests]
+    template: knowledge
+    answer: >-
+      The tested pipeline surfaced three real data-quality findings in the open MIMIC demo. Each is kept
+      visible, flagged or excluded with a reason code, and counted; none is fixed by excluding data more broadly.
+    points:
+      - "Admission link vs disposition: {ev:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} of {n:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} ED stays that carry a hospital admission id do not have an ADMITTED disposition (mostly observation stays). Flagged and kept as recorded."
+      - "Pyxis charting outside the stay: {ev:data_quality/finding_ed_flags:ed_pyxis_outside_window_rate} of {n:data_quality/finding_ed_flags:ed_pyxis_outside_window_rate} stays with Pyxis rows have rows charted before arrival or after departure. Flagged; not used for the first-medication milestone."
+      - "Negative arrival-to-admission interval: {ev:data_quality/finding_negative_admission:tat_excluded_volume} of {ev:data_quality/finding_negative_admission:tat_population_volume} admitted ED stays record a hospital admission before ED arrival. Excluded with reason negative_duration and counted."
+    interpretation: >-
+      Flag, exclude with a reason, and count: source rows are preserved, and every measure's population
+      reconciles to eligible plus excluded.
+    sources: [docs/data-policy.md, docs/metrics.md]
+    visualization: none
+    dashboard: {product: data_quality, visual: finding_ed_flags}
+
+  - key: dq_pyxis
+    class: data_quality
+    label: Pyxis medication charting outside the ED stay
+    example: Why were some Pyxis events excluded?
+    match:
+      all: [pyxis]
+      any: [[exclusion, quality, outside_window, why, handling]]
+    template: knowledge
+    answer: >-
+      Some Pyxis medication-cabinet rows are charted before the ED arrival or after the ED departure of the stay
+      they belong to: {ev:data_quality/finding_ed_flags:ed_pyxis_outside_window_rate} of
+      {n:data_quality/finding_ed_flags:ed_pyxis_outside_window_rate} stays with Pyxis rows.
+    points:
+      - The rows stay in the source and staging layers and are flagged; nothing is deleted.
+      - The arrival-to-first-Pyxis milestone reads only rows charted inside the stay window, so out-of-window rows are excluded from that one measure.
+      - Charting time is when the cabinet recorded the medication, not proof of administration.
+    interpretation: >-
+      Using out-of-window rows would make some first-medication times negative or attribute medication
+      to the wrong visit, so they are excluded from the milestone and kept for audit.
+    sources: [docs/metrics.md, docs/adr/ADR-003-supported-workflow-stages.md]
+    visualization: none
+    dashboard: {product: data_quality, visual: finding_ed_flags}
+
+  - key: dq_negative_admission
+    class: data_quality
+    label: Excluded ED arrival-to-admission intervals
+    example: Why are some admission intervals excluded?
+    match:
+      any: [[admission_link, negative, to_admission], [exclusion, negative, why]]
+      not: [pyxis]
+    template: knowledge
+    answer: >-
+      ED arrival-to-admission intervals are excluded when they cannot be measured validly. By reason:
+      {list:data_quality/exclusion_reasons@ED_ARRIVAL_TO_ADMISSION:tat_excluded_volume}.
+    points:
+      - "Negative duration: the hospital admission time is earlier than ED arrival ({ev:data_quality/finding_negative_admission:tat_excluded_volume} of {ev:data_quality/finding_negative_admission:tat_population_volume} admitted stays). The interval is impossible as recorded, so it is excluded, not corrected."
+      - Excluded stays keep their reason code and still count in other measures, such as ED length of stay.
+    interpretation: >-
+      Excluding with a reason rather than fixing timestamps keeps the statistic honest and the exclusion auditable.
+    limitation: Whole-definition exclusion accounting is shown exactly, including small counts, because it describes pipeline processing rather than a patient group.
+    sources: [docs/metrics.md, docs/adr/ADR-008-public-disclosure-control.md]
+    visualization: {product: data_quality, visual: exclusion_reasons}
+    dashboard: {product: data_quality, visual: exclusion_reasons}
+
+  - key: dq_admission_link
+    class: data_quality
+    label: Admission id without an admitted disposition
+    example: Why do some ED stays have an admission id but were not admitted?
+    match:
+      all: [admission_link]
+      any: [[disposition, quality, why]]
+      not: [negative, exclusion]
+    template: knowledge
+    answer: >-
+      {ev:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} of
+      {n:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} ED stays that carry a hospital admission
+      id do not have an ADMITTED disposition, mostly observation stays that were discharged home.
+    points:
+      - The stays are kept as recorded and flagged; the disposition is not overwritten.
+      - Admission-based measures (time to admission, boarding) use stays with disposition ADMITTED and a linked admission, so these stays are outside that population.
+    interpretation: The admission id alone is not a reliable admission signal in this source, so H-Analyze defines the population explicitly.
+    sources: [docs/metrics.md]
+    visualization: none
+    dashboard: {product: data_quality, visual: finding_ed_flags}
+
+  - key: dq_bad_rows
+    class: data_quality
+    label: How H-Analyze handles bad rows
+    example: What does H-Analyze do with bad rows?
+    match:
+      any: [[handling], [quality, exclusion, reconcile]]
+    template: knowledge
+    answer: >-
+      H-Analyze never silently deletes a row. Problem rows are flagged and kept, or excluded from a specific measure
+      with a reason code, and every exclusion is counted so the numbers reconcile.
+    points:
+      - "Reconciliation: {ev:data_quality/kpi_source_rows:pipeline_raw_rows} raw rows loaded, {ev:data_quality/kpi_source_rows:pipeline_staged_rows} reached staging, {ev:data_quality/kpi_source_rows:pipeline_rows_lost} lost."
+      - "Exclusions: each workflow excluded from a measure keeps one reason code (missing start or end time, negative duration, point-of-care-like, ambiguous match and others); for lab first result, {ev:executive_overview/kpi_lab_exclusions:tat_excluded_volume} of {ev:executive_overview/kpi_lab_exclusions:tat_population_volume} specimens are excluded."
+      - "Flags: suspicious but valid rows (zero durations, very long intervals) stay eligible and are flagged for review."
+      - "Tests: {meta:dbt_tests_passed} data tests passed, {meta:dbt_tests_warned} warned and {meta:dbt_tests_failed} failed in the build that produced this snapshot."
+    interpretation: Population = eligible + excluded for every measure, so nothing disappears between the source and a chart.
+    sources: [docs/data-policy.md, docs/metrics.md, docs/adr/ADR-006-analytical-model.md]
+    visualization: {product: data_quality, visual: exclusion_accounting}
+    dashboard: {product: data_quality, visual: exclusion_accounting}
+
+  - key: dq_exclusions_overview
+    class: data_quality
+    label: Exclusions across all measures
+    example: How many workflows were excluded and why?
+    match:
+      all: [exclusion]
+      not: [lab, ed, share, rank, handling, pyxis, admission_link, negative]
+    template: knowledge
+    answer: >-
+      Each measure has its own population, and workflows that cannot be timed validly are excluded with a reason.
+      Excluded workflows by measure: {list:data_quality/exclusion_accounting:tat_excluded_volume}.
+    points:
+      - Reasons include missing start or end time, incomplete result sets, negative durations, point-of-care-like specimens and ambiguous stay matches.
+      - The Data Quality page shows population, eligible, excluded and flagged counts for every measure, and the reasons behind each exclusion.
+    interpretation: Exclusions are measure-specific; a stay excluded from one measure still counts in others.
+    sources: [docs/metrics.md]
+    visualization: {product: data_quality, visual: exclusion_rates}
+    dashboard: {product: data_quality, visual: exclusion_accounting}
+
+  # ================================================================== Methodology and engineering
+  - key: method_median
+    class: methodology
+    label: How medians and percentiles are calculated
+    example: How are medians calculated?
+    match:
+      any: [[median, p90, p10, p25, p75, calculation_topic], [method, calculation_topic]]
+      not: [add_up, why, ed, lab]
+    template: knowledge
+    answer: >-
+      Every median and percentile is calculated at query time from eligible detail rows, never from
+      pre-aggregated medians, so each figure is exact for the group it describes.
+    points:
+      - One row per workflow (an ED stay or a lab specimen) with a validated duration in minutes.
+      - Excluded rows (missing or invalid timestamps) are removed first and counted in the exclusion accounting.
+      - The median and P90 are computed with the same quantile method for every group; P90 is shown only when the group is large enough to be stable.
+      - Averages of medians are never used; a total row is recomputed from the detail rows.
+    interpretation: Recomputing from detail rows is what lets every breakdown, filter and total agree with each other.
+    sources: [docs/metrics.md, docs/adr/ADR-007-semantic-metrics-layer.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_add_up
+    class: methodology
+    label: Why stage medians do not add up
+    example: Why aren't medians added across workflow stages?
+    match:
+      any: [[add_up], [median, workflow_stage, bottleneck, stage_mean_topic, why, method]]
+    template: knowledge
+    answer: >-
+      Medians are not additive: the median of a whole pathway is not the sum of its stage medians, because the
+      typical patient in one stage is not the typical patient in the next. Means are additive, so H-Analyze
+      decomposes pathway time with stage means.
+    points:
+      - "Admitted ED pathway: stage means of {ev:workflow_bottlenecks/ed_stage_mean:stage_mean_minutes|workflow_stage=ED_STAGE_ARRIVAL_TO_ADMISSION} and {ev:workflow_bottlenecks/ed_stage_mean:stage_mean_minutes|workflow_stage=ED_STAGE_ADMISSION_TO_DEPARTURE} add up to the mean path time, giving shares of {ev:workflow_bottlenecks/ed_stage_mean:stage_share_of_path_time|workflow_stage=ED_STAGE_ARRIVAL_TO_ADMISSION} and {ev:workflow_bottlenecks/ed_stage_mean:stage_share_of_path_time|workflow_stage=ED_STAGE_ADMISSION_TO_DEPARTURE}."
+      - Only complete paths, where every stage is measurable, enter the decomposition, so the stages describe the same workflows.
+      - Medians and P90s are still reported for each stage on their own, never summed.
+    interpretation: Stage means can be decomposed additively. Medians cannot.
+    sources: [docs/metrics.md, docs/adr/ADR-006-analytical-model.md]
+    visualization: {product: workflow_bottlenecks, visual: ed_stage_mean}
+    dashboard: {product: workflow_bottlenecks, visual: ed_stage_mean}
+
+  - key: method_calendar
+    class: methodology
+    label: Why calendar trends are unavailable
+    example: Why can't I analyze weekdays?
+    match:
+      any: [[calendar]]
+    template: knowledge
+    answer: >-
+      MIMIC dates are shifted, so H-Analyze does not provide calendar-based trend analysis for this dataset.
+      No weekday, weekend, month, year or previous-period comparisons are available.
+    points:
+      - Each patient's dates are moved by a random offset for de-identification, so a weekday, a month or a year in the data is not the real one, and different patients are shifted differently.
+      - Time of day survives the shift, so hour of day and shift are valid.
+      - "Supported alternatives: hour of day, shift, acuity, lab priority, arrival mode, care unit, lab category and disposition."
+    interpretation: Offering calendar controls would produce precise-looking but meaningless trends, so the dashboard and Ask H-Analyze have none.
+    suggestions:
+      - At which hour are lab results slowest?
+      - Are lab results slower on the night shift?
+      - Which acuity group has the longest ED LOS?
+    sources: [docs/adr/ADR-002-time-and-calendar-semantics.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_governance
+    class: methodology
+    label: How metrics are governed and kept from drifting
+    example: How does H-Analyze prevent metric drift?
+    match:
+      any: [[governance]]
+    template: knowledge
+    answer: >-
+      Every number comes from one governed metric registry: {meta:metrics_count} metrics and {meta:dimensions_count}
+      dimensions defined once in YAML, validated, and executed by one query engine for the dashboard, the API
+      contract and Ask H-Analyze alike.
+    points:
+      - Metric definitions (SQL expression, eligibility, unit, minimum n, target comparability) live in analytics/metrics/ and are version-controlled; documentation is generated from them and CI fails if it is stale.
+      - Callers send structured requests (metric keys, dimension keys, filter values), never SQL; unknown keys and invalid combinations are refused.
+      - The dashboard's {meta:products_count} products and {meta:visuals_count} visuals are governed requests too, validated by the same engine.
+      - Ask H-Analyze maps questions to registered intents that point at those same published visuals, so its numbers cannot drift from the dashboard's.
+    interpretation: One definition, one engine, one public surface is what prevents the same metric from meaning different things in different places.
+    sources: [docs/adr/ADR-007-semantic-metrics-layer.md, docs/analytical-api-contract.md, docs/metrics.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_pipeline
+    class: methodology
+    label: What the pipeline looks like
+    example: What does the pipeline look like?
+    match:
+      any: [[pipeline]]
+      not: [pipeline_tests, pass_fail, reconcile, governance]
+    template: knowledge
+    answer: >-
+      Open MIMIC demo files are downloaded with checksum verification, loaded into DuckDB, and transformed by dbt
+      through raw, staging, intermediate, core and ops layers into tested facts and marts.
+    points:
+      - "Build: {meta:models} dbt models, {meta:seeds} seeds and {meta:sources} sources; {meta:dbt_tests_passed} tests passed, {meta:dbt_tests_warned} warned, {meta:dbt_tests_failed} failed."
+      - A governed metric layer (YAML registry and query engine) sits on top; the dashboard snapshot is exported from it with disclosure control and a safety scan.
+      - The static site is built and deployed by CI only after every validation passes; the snapshot is generated in the build, never hand-edited or committed.
+    interpretation: Each layer is tested, so a dashboard number can be traced back through the metric, the fact table and the source rows.
+    sources: [docs/architecture.md, docs/adr/ADR-005-analytics-toolchain.md, docs/adr/ADR-006-analytical-model.md]
+    visualization: {product: data_quality, visual: pipeline_by_layer}
+    dashboard: {product: data_quality, visual: pipeline_by_layer}
+
+  - key: method_disclosure
+    class: methodology
+    label: How the public demo is protected
+    example: How is the public demo protected?
+    match:
+      any: [[disclosure]]
+      not: [reveal]
+    template: knowledge
+    answer: >-
+      The public site holds only disclosure-controlled aggregates: no patient-level rows, identifiers, timestamps
+      or clinical values. Cells counting fewer than {meta:min_cell} records are withheld, and further cells are
+      withheld so that no withheld value can be derived from shown totals or other shown cells.
+    points:
+      - "This snapshot: {meta:withheld_cells} of {meta:patient_derived_cells} patient-derived cells are withheld ({meta:withheld_primary} small cells and {meta:withheld_complementary} complementary), verified by an exact algebraic audit."
+      - Every withheld cell reads the same way, whatever the reason, and carries no hidden number; withheld groups are kept out of rankings.
+      - Ask H-Analyze reads the same protected results, so it cannot reveal, approximate or rank a withheld value.
+      - An independent scan of the built site checks for identifier fields, dates and small counts before deployment.
+    interpretation: Small-cell and complementary suppression keep the open demo safe to publish while the shown numbers stay exact.
+    limitation: Whole-definition exclusion accounting is shown exactly, including small counts, because it describes pipeline processing rather than a patient group.
+    sources: [docs/adr/ADR-008-public-disclosure-control.md, docs/data-policy.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_targets
+    class: methodology
+    label: What the demo targets are
+    example: What are the demo targets?
+    match:
+      all: [target]
+      not: [ed, lab, outside, within, share]
+    template: knowledge
+    answer: >-
+      Demo targets are illustrative thresholds for showing target logic; they are not clinical or regulatory
+      standards. Current demo targets: {meta:targets}.
+    points:
+      - Targets are governed in a seed table with provenance; the engine assigns within, approaching or outside status, never the browser.
+      - Lab targets differ by priority, so each specimen is compared with its own priority's threshold.
+    interpretation: The targets demonstrate how operational targets would be governed and compared, not what a hospital should aim for.
+    sources: [docs/metrics.md, docs/adr/ADR-007-semantic-metrics-layer.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_ask
+    class: methodology
+    label: How Ask H-Analyze answers questions
+    example: How does Ask H-Analyze work?
+    match:
+      any: [[ai, ask_self]]
+    template: knowledge
+    answer: >-
+      Ask H-Analyze is a deterministic semantic question layer, not a language model. It maps your question to one
+      of {meta:intents_count} registered analytical intents and reads the matching governed, disclosure-controlled
+      result that the dashboard publishes.
+    points:
+      - "Pipeline: normalise the question, match concepts and synonyms, choose a registered intent, select the approved metric, dimension and filter, read the published result, and phrase the answer from its evidence objects."
+      - No free SQL and no text-to-SQL; no external model, no API key and no server.
+      - Every number in an answer comes from an evidence object with its metric, sample size, data tier and source query id.
+      - Ambiguous questions get a clarification; unsupported, calendar and clinical questions are declined.
+    interpretation: A controlled semantic layer favours correctness, reproducibility, governance and disclosure safety over open-ended flexibility.
+    sources: [docs/ask-h-analyze.md, docs/adr/ADR-010-ask-h-analyze.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_tat_definitions
+    class: methodology
+    label: Which time intervals H-Analyze measures
+    example: Which turnaround-time definitions does H-Analyze use?
+    match:
+      any: [[tat_definition_topic]]
+    template: knowledge
+    answer: >-
+      H-Analyze measures intervals between source timestamps it can support: {meta:tat_definitions}.
+    points:
+      - Each definition has a start event, an end event and its own eligible population; workflows missing either timestamp are excluded with a reason.
+      - Lab result availability uses the result storage time; there is no order, receipt or verification time in this source, so pre-analytical and verification stages are not invented.
+    interpretation: Defining intervals only from supported timestamps avoids treating MIMIC as a full laboratory audit log.
+    sources: [docs/adr/ADR-003-supported-workflow-stages.md, docs/metrics.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_unavailable
+    class: coverage
+    label: Which analyses are unavailable
+    example: Which analyses are unavailable?
+    match:
+      any: [[unavailable]]
+    template: knowledge
+    answer: >-
+      Some analyses are deliberately unavailable in this open demo.
+    points:
+      - "Calendar trends: weekday, month, year and previous-period comparisons (MIMIC dates are shifted)."
+      - "Patient-level drill-down: the public demo publishes aggregates only."
+      - "Withheld groups: cells under the small-cell policy, and cells withheld to protect them."
+      - "Stages the source does not record: order, receipt and verification times for labs."
+      - "Outcomes, cost, staffing and diagnoses: no governed metrics exist for them."
+      - "Causal explanations: the data shows where time is observed, not why."
+    interpretation: Each limitation is documented in an ADR; the dashboard offers no control that would produce one of these analyses.
+    sources: [docs/adr/ADR-002-time-and-calendar-semantics.md, docs/adr/ADR-003-supported-workflow-stages.md, docs/adr/ADR-008-public-disclosure-control.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_data_source
+    class: methodology
+    label: What data this demo uses
+    example: What data does this demo use?
+    match:
+      any: [[data_source]]
+    template: knowledge
+    answer: >-
+      This demo uses the open MIMIC-IV and MIMIC-IV-ED demo subsets from PhysioNet: real, de-identified records of a
+      small sample of patients. Tier: {meta:tier_label}.
+    points:
+      - "Sample: {ev:ed_flow/kpi_ed_visits:ed_visit_volume} ED stays and {ev:lab_performance/kpi_lab_volume:lab_specimen_volume} lab specimens."
+      - Results are illustrative of the method and are not hospital-wide performance; credentialed MIMIC data are never used in the public demo.
+    interpretation: The open demo is large enough to exercise every metric and small enough to publish safely with disclosure control.
+    sources: [docs/dataset-selection.md, docs/adr/ADR-001-dataset-strategy.md, docs/data-policy.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_mean
+    class: methodology
+    label: Why medians rather than averages
+    example: Why does H-Analyze use medians instead of averages?
+    match:
+      all: [mean]
+      any: [[why, method, median]]
+      not: [ed, lab, bottleneck, workflow_stage]
+    template: knowledge
+    answer: >-
+      Turnaround times are right-skewed: a few very long waits pull an average up, so the median describes the
+      typical workflow better, and the P90 describes the slow tail.
+    points:
+      - Means are used only where additivity matters, in the stage decomposition of complete paths.
+      - Medians and percentiles are recalculated from detail rows for every group, never averaged.
+    interpretation: Median plus P90 shows both the typical experience and the delays that matter operationally.
+    sources: [docs/metrics.md]
+    visualization: none
+    dashboard: none
+
+  - key: method_causation
+    class: methodology
+    label: What H-Analyze can say about causes
+    example: What causes long turnaround times?
+    match:
+      all: [why]
+      any: [[duration, bottleneck]]
+      not: [ed, lab, quality, exclusion, pyxis, calendar, add_up, mean, disclosure]
+    template: knowledge
+    answer: >-
+      H-Analyze shows where measurable time is observed and how it differs between groups; it cannot establish why.
+      The sample has no staffing, workload or process data, so differences are associations, not causes.
+    points:
+      - "Ask where time accumulates: for example, Where does admitted-patient ED time accumulate?"
+      - "Ask how groups differ: for example, How does lab TAT differ between STAT and ROUTINE?"
+    interpretation: Correlation does not establish causation.
+    suggestions:
+      - Where does admitted-patient ED time accumulate?
+      - Which stage contributes most to the lab pathway?
+    sources: [docs/dashboard-requirements.md]
+    visualization: none
+    dashboard: none
+
+  - key: help
+    class: methodology
+    label: What Ask H-Analyze can answer
+    example: What can I ask?
+    match:
+      any: [[greeting]]
+    template: knowledge
+    answer: >-
+      Ask about the governed healthcare metrics in this demo: ED length of stay and milestones, laboratory
+      turnaround, demo-target performance, distributions, workflow bottlenecks, data quality, coverage and methodology.
+    points:
+      - Compare groups (acuity, lab priority, care unit, lab category, shift, arrival mode, disposition).
+      - Ask follow-ups such as "What about P90?" or "And for STAT?".
+      - Every answer shows its evidence and links to the dashboard view it comes from.
+    interpretation: Answers come only from approved, disclosure-controlled results.
+    suggestions:
+      - Which acuity group has the longest ED LOS?
+      - Where does admitted-patient ED time accumulate?
+      - Which data-quality issues were found?
+    sources: [docs/ask-h-analyze.md]
+    visualization: none
+    dashboard: none
+
+  - key: thanks
+    class: methodology
+    label: Acknowledgement
+    example: Thanks
+    match:
+      any: [[thanks]]
+      not: [ed, lab, duration, quality]
+    template: knowledge
+    answer: You're welcome. Ask a follow-up, or open the related dashboard view from any answer.
+    sources: []
+    visualization: none
+    dashboard: none
+
+# Fixed responses for questions H-Analyze declines or cannot answer. {topic}, {group} and {metric}
+# are filled from the parsed question (labels only, never numbers).
+responses:
+  calendar: method_calendar
+  clinical: >-
+    H-Analyze is an operational analytics demonstration, not a clinical system: it does not give diagnosis,
+    treatment, medication or patient-level advice. Ask about workflow timing, demo targets, data quality or methodology instead.
+  patient_level: >-
+    The public demo publishes only governed, disclosure-controlled aggregates. There are no patient-level or row-level
+    records, identifiers or timestamps to show, and H-Analyze does not list individual patients or stays.
+  sql: >-
+    Ask H-Analyze does not run free SQL or generate SQL. Questions are mapped to registered metrics, dimensions and filters
+    and answered from the governed, published results, which keeps answers correct, reproducible and disclosure-safe.
+  reveal: >-
+    Withheld values cannot be shown, approximated, ranked or derived. This result is withheld under H-Analyze's public
+    small-cell disclosure policy, and the published data holds no hidden number for it.
+  withheld: >-
+    This result is withheld under H-Analyze's public small-cell disclosure policy.
+  no_data: >-
+    No eligible records exist for {group} in this measure.
+  below_display_min_n: >-
+    {metric} is not shown for {group}: the group is too small for a stable estimate of that statistic.
+  out_of_scope: >-
+    Ask H-Analyze answers questions about the analytical data and methodology available in this H-Analyze demonstration:
+    ED flow, laboratory turnaround, workflow bottlenecks, demo targets, data quality and how the metrics are built.
+  unsupported: >-
+    H-Analyze has no governed metric for {topic} in this demonstration, so it will not estimate one.
+  not_understood: >-
+    I couldn't match that to a governed metric. Try one of the questions below, or name the measure (for example ED length
+    of stay or lab turnaround) and the comparison you want.
+  causal: >-
+    This shows an observed difference in the open MIMIC demo sample. H-Analyze has no staffing, workload or process data,
+    so it cannot say what causes the difference.
+  mean_note: >-
+    H-Analyze reports medians and P90 for durations because they are skewed; means are used only for the additive stage
+    decomposition. The median is shown instead.

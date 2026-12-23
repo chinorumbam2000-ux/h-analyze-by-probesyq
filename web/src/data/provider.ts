@@ -1,3 +1,4 @@
+import type { AskRegistry, PublishedBundle } from "../ask/types";
 import type { BuildInfo, Manifest, ProductPage, Registry, SlicePage } from "./types";
 
 /**
@@ -17,6 +18,10 @@ export interface DashboardDataProvider {
   slice(path: string): Promise<SlicePage>;
   /** Test counts of the build that produced the site; null when not available (local dev). */
   buildInfo(): Promise<BuildInfo | null>;
+  /** Ask H-Analyze: the published intent registry (analytics/ask, ADR-010). */
+  askRegistry(): Promise<AskRegistry>;
+  /** Ask H-Analyze: evidence objects of one published visual (a path listed by the registry). */
+  evidence(path: string): Promise<PublishedBundle>;
 }
 
 export class SnapshotError extends Error {
@@ -74,5 +79,11 @@ export class StaticSnapshotProvider implements DashboardDataProvider {
   }
   buildInfo() {
     return this.get<BuildInfo | null>("build_info.json", true).catch(() => null);
+  }
+  askRegistry() {
+    return this.get<AskRegistry>("ask/registry.json");
+  }
+  evidence(path: string) {
+    return this.get<PublishedBundle>(path);
   }
 }

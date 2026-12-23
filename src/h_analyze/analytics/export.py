@@ -10,13 +10,17 @@ dashboard (web/) serves with no database and no server:
                                           the visual is sliced, highlights the value, or is not
                                           applicable (with the engine's reason)
     <out>/products/<page>/<filter>/<i>.json   one slice per filter value (loaded on demand)
+    <out>/ask/registry.json               Ask H-Analyze intent registry (analytics/ask, ADR-010)
+    <out>/ask/evidence/<page>/<visual>.json   evidence objects of the protected results that the
+                                          registered intents read (base and page-filter slices)
 
 Interactivity comes from these pre-generated slices: one filter value at a time, every
 applicable visual re-run by the engine with that filter. No row-level data is shipped.
 
 Every request runs with audience=public. The base pages and every slice are disclosure-
 protected as ONE unit (analytics/disclosure.py): a withheld cell cannot be derived from any
-combination of published numbers across pages and slices. A final scan
+combination of published numbers across pages and slices. Ask H-Analyze evidence is taken
+from those same protected results after protection, so it adds no number. A final scan
 (analytics/safety.py) checks the documents before anything is written. Tiers that may not
 be exported publicly (credentialed_full) are refused. The output is gitignored.
 """
@@ -29,6 +33,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from h_analyze.analytics.ask import AskEvidence, validated_ask
 from h_analyze.analytics.disclosure import protect
 from h_analyze.analytics.engine import (
     INTERPRETATION_ALLOWED,
@@ -232,26 +237,43 @@ def build_documents(engine: AnalyticsEngine) -> tuple[dict[str, Any], dict[str, 
 
     report = protect(engine, all_runs)
 
+    # Ask H-Analyze evidence is taken from these same protected results (ADR-010).
+    ask = AskEvidence(validated_ask(reg))
+    slice_modes: dict[tuple[str, str, str], str] = {}
+    published_values: set[tuple[str, str]] = set()
+
     docs: dict[str, Any] = {}
     for page in pages:
         product = page["product"]
         key = product["key"]
         visuals = [assemble_visual(engine, v, runs) for v, runs in page["base"]]
+        for v in visuals:
+            for res in _results(v):
+                for row in res["rows"]:
+                    published_values.update((d, str(dv["value"])) for d, dv in row["dimensions"].items())
+            if ask.wants(key, v["key"]):
+                ask.add(key, v)
         page_filters = []
         for f in page["filters"]:
             dim = reg.dimensions[f["dimension"]]
             for v in visuals:
                 mode, reason = f["modes"][v["key"]]
                 v.setdefault("filter_modes", {})[f["dimension"]] = {"mode": mode, "reason": reason}
+                slice_modes[(key, v["key"], f["dimension"])] = mode
             vals = []
             for val in f["values"]:
                 path = f"products/{key}/{f['dimension']}/{val['index']}.json"
+                flt = {"dimension": f["dimension"], "value": to_json_value(val["value"]),
+                       "label": val["label"]}
+                published_values.add((f["dimension"], str(flt["value"])))
+                assembled = [(v, assemble_visual(engine, v, runs)) for v, runs in val["runs"]]
+                for v, doc in assembled:
+                    if ask.wants(key, v["key"], f["dimension"]):
+                        ask.add(key, doc, flt)
                 docs[path] = {
                     "product": key,
-                    "filter": {"dimension": f["dimension"], "value": to_json_value(val["value"]),
-                               "label": val["label"]},
-                    "visuals": {v["key"]: _compact(assemble_visual(engine, v, runs))
-                                for v, runs in val["runs"]},
+                    "filter": flt,
+                    "visuals": {v["key"]: _compact(doc) for v, doc in assembled},
                 }
                 vals.append({"value": to_json_value(val["value"]), "label": val["label"], "slice": path})
             page_filters.append({"dimension": f["dimension"], "label": dim.label,
@@ -264,6 +286,8 @@ def build_documents(engine: AnalyticsEngine) -> tuple[dict[str, Any], dict[str, 
             "filters": page_filters,
             "visuals": visuals,
         })
+    ask.check(slice_modes, published_values)
+    docs.update(ask.documents({p["key"]: list(p.get("filters") or []) for p in reg.products}))
     docs["registry.json"] = registry_document(engine)
     return docs, report.to_dict()
 

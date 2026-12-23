@@ -1,0 +1,783 @@
+# Ask H-Analyze intent registry: analytical intents (ADR-010, docs/ask-h-analyze.md).
+#
+# An intent is a question H-Analyze can answer from ONE published dashboard visual: the same
+# governed, disclosure-protected result the dashboard shows. There is no second analytical
+# pathway: no intent runs a query, and the static export only re-publishes evidence objects
+# (analytics/evidence.py) taken from the protected results. `h-analyze ask validate` checks every
+# field below against the metric registry (analytics/metrics/) and the products.
+#
+# fields
+#   key, class, label, example   identity, question class (see classes), wording, a sample question
+#   match        all: concepts that must all be present; any: groups, one concept of each must be
+#                present; not: concepts that rule the intent out; prefer: cues that favour it.
+#                Concepts come from lexicon.yml (explicit or implied).
+#   source       {product, visual}: the published visual whose evidence answers the question.
+#   dimension    the visual's grouping dimension the answer compares (null for a headline figure).
+#   via_slices   true: the groups are the page filter's pre-computed slices of `source` (e.g. ED
+#                LOS for each shift), each its own disclosure-protected published result.
+#   group_by     series: compare the visual's series (one per TAT definition) as the groups.
+#   statistics   concept -> metric key. The first concept present in the question wins, else
+#                default_statistic. Only metrics in the source visual's request are allowed.
+#   definitions  concept -> TAT definition code (a series of the visual, or its fixed definition).
+#   filters      page filters whose slices may answer "... for STAT" questions.
+#   absorbs      dimension values the intent already implies (the admitted ED pathway is
+#                admitted stays only), so they are not treated as an unanswered filter.
+#   template     response family: lookup | breakdown | distribution | target | target_status |
+#                milestones | bottleneck | rank_within | profile | chart_only
+#   evidence     the evidence each answer must cite (requested_statistic, sample_size, target, all).
+#   limitations  short limitation notes shown when material (no numbers here; numbers come
+#                only from evidence objects).
+#   interpretation  what the result means operationally (no numbers).
+#   visualization   {product, visual} of the chart shown with the answer, or none.
+#   dashboard    {product, visual}: "View in <page>" deep link and highlighted visual.
+version: 1
+
+classes:
+  metric_lookup: Metric lookup
+  comparison: Comparison
+  ranking: Ranking
+  target_performance: Target performance
+  distribution: Distribution
+  workflow_bottleneck: Workflow bottleneck
+  data_quality: Data quality
+  coverage: Coverage and availability
+  methodology: Methodology
+
+# Clickable starter questions (6-10), deliberately across ED, lab, bottlenecks, quality and method.
+starters:
+  - What is the median ED length of stay?
+  - Which acuity group has the longest ED LOS?
+  - How does lab TAT differ between STAT and ROUTINE?
+  - Where does admitted-patient ED time accumulate?
+  - What share of routine labs meet the demo target?
+  - Which data-quality issues were found?
+  - Why can't I analyze weekdays?
+  - How are medians calculated?
+  - Which care units have the longest lab turnaround time?
+
+intents:
+  # ================================================================== ED
+  - key: ed_los_overall
+    class: metric_lookup
+    label: ED length of stay
+    example: What is the median ED length of stay?
+    match:
+      all: [ed, duration]
+      not: [bottleneck, distribution, target, to_admission, boarding, first_lab_collection, first_pyxis, milestones,
+            coverage, quality, exclusion]
+    source: {product: ed_flow, visual: kpi_ed_los}
+    dimension: null
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    filters: [acuity, arrival_mode, disposition, shift]
+    template: lookup
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Open MIMIC demo sample of ED stays, not hospital-wide performance.
+    interpretation: The median is the typical stay; the P90 shows how long the slowest tenth of stays take.
+    visualization: none
+    dashboard: {product: ed_flow, visual: kpi_ed_los}
+
+  - key: ed_los_by_acuity
+    class: comparison
+    label: ED length of stay by triage acuity
+    example: Which acuity group has the longest ED LOS?
+    match:
+      all: [ed, duration, acuity]
+      not: [bottleneck, distribution, target, workflow_stage]
+      prefer: [compare, rank]
+    source: {product: ed_flow, visual: ed_los_by_acuity}
+    dimension: acuity
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Acuity groups differ in size; small groups are withheld or shown without a P90.
+    interpretation: Higher-acuity patients are triaged first, but their stays can be longer when they need admission work-up; the pattern is observed, not explained.
+    visualization: {product: ed_flow, visual: ed_los_by_acuity}
+    dashboard: {product: ed_flow, visual: ed_los_by_acuity}
+
+  - key: ed_los_by_arrival_mode
+    class: comparison
+    label: ED length of stay by arrival mode
+    example: Do ambulance arrivals stay longer than walk-ins?
+    match:
+      all: [ed, duration, arrival_mode]
+      not: [bottleneck, distribution, target]
+      prefer: [compare, rank]
+    source: {product: ed_flow, visual: ed_los_by_arrival_mode}
+    dimension: arrival_mode
+    statistics: {median: tat_median_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Arrival mode is associated with acuity and disposition; a difference here is not caused by the arrival mode itself.
+    interpretation: Arrival mode is a proxy for how sick patients are on arrival, so differences mix several factors.
+    visualization: {product: ed_flow, visual: ed_los_by_arrival_mode}
+    dashboard: {product: ed_flow, visual: ed_los_by_arrival_mode}
+
+  - key: ed_los_by_disposition
+    class: comparison
+    label: ED length of stay by disposition
+    example: How long do admitted patients stay in the ED compared with patients sent home?
+    match:
+      all: [ed, duration, disposition]
+      not: [bottleneck, distribution, target, workflow_stage, to_admission, boarding]
+      prefer: [compare, rank]
+    source: {product: ed_flow, visual: ed_los_by_disposition}
+    dimension: disposition
+    statistics: {median: tat_median_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Admitted stays include time waiting for an inpatient bed (the boarding proxy).
+    interpretation: Disposition separates stays that end in admission, which include boarding time, from stays that end at home or by transfer.
+    visualization: {product: ed_flow, visual: ed_los_by_disposition}
+    dashboard: {product: ed_flow, visual: ed_los_by_disposition}
+
+  - key: ed_los_by_shift
+    class: comparison
+    label: ED length of stay by arrival shift
+    example: Is ED length of stay longer for night-shift arrivals?
+    match:
+      all: [ed, duration, shift]
+      not: [bottleneck, distribution, target, volume]
+      prefer: [compare, rank]
+    source: {product: ed_flow, visual: kpi_ed_los}
+    dimension: shift
+    via_slices: true
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Shift is the arrival shift; a stay can span several shifts.
+    interpretation: Each shift's figure is the headline ED LOS recomputed for stays arriving in that shift.
+    visualization: none
+    dashboard: {product: ed_flow, visual: kpi_ed_los}
+
+  - key: ed_los_distribution
+    class: distribution
+    label: Distribution of ED length of stay
+    example: Is ED LOS heavily skewed?
+    match:
+      all: [ed, duration, distribution]
+      not: [bottleneck, target]
+    source: {product: ed_flow, visual: ed_los_box_by_acuity}
+    dimension: acuity
+    statistics: {p10: tat_p10_minutes, p25: tat_p25_minutes, median: tat_median_minutes, p75: tat_p75_minutes,
+                 p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    template: distribution
+    evidence: [all]
+    limitations:
+      - Percentiles are calculated from eligible detail rows; groups below the display minimum show no P10 or P90.
+    interpretation: A P90 far above the median means a long upper tail of slow stays that a median alone hides.
+    visualization: {product: ed_flow, visual: ed_los_histogram}
+    dashboard: {product: ed_flow, visual: ed_los_box_by_acuity}
+
+  - key: ed_los_target
+    class: target_performance
+    label: ED length of stay against its demo target
+    example: What share of ED stays meet the demo target?
+    match:
+      all: [ed, target]
+      not: [bottleneck, to_admission, boarding, first_lab_collection, first_pyxis, milestones, lab]
+    source: {product: ed_flow, visual: kpi_ed_los}
+    dimension: null
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, share: tat_within_target_rate}
+    default_statistic: share
+    definitions: {los: ED_ARRIVAL_TO_DEPARTURE}
+    filters: [acuity, arrival_mode, disposition, shift]
+    template: target
+    evidence: [requested_statistic, sample_size, target]
+    limitations:
+      - Demo targets are illustrative, not clinical or regulatory standards.
+    interpretation: The share within target counts eligible stays at or under the demo threshold; the median and P90 statuses compare the typical and slow stays with the same threshold.
+    visualization: {product: ed_flow, visual: ed_target_status}
+    dashboard: {product: ed_flow, visual: ed_target_status}
+
+  - key: ed_milestones
+    class: metric_lookup
+    label: ED milestones (admission, boarding, first lab, first medication)
+    example: How long until the first lab is collected in the ED?
+    match:
+      all: [ed]
+      any: [[to_admission, boarding, first_lab_collection, first_pyxis, milestones]]
+      not: [bottleneck, distribution, quality, exclusion, coverage]
+    source: {product: ed_flow, visual: ed_milestones}
+    dimension: null
+    group_by: series
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {to_admission: ED_ARRIVAL_TO_ADMISSION, boarding: ED_ADMISSION_TO_DEPARTURE,
+                  first_lab_collection: ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, first_pyxis: ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART}
+    default_definition: null
+    absorbs: ["disposition:ADMITTED"]
+    filters: [acuity, arrival_mode, shift]
+    template: milestones
+    evidence: [requested_statistic, sample_size, target]
+    limitations:
+      - Each milestone has its own population (admitted stays, stays with a lab, stays with in-stay Pyxis charting).
+      - Pyxis charting time is when a medication was charted at the cabinet, not when it was given.
+    interpretation: Milestones show when key events happen after ED arrival; each is computed from its own eligible stays, so they are not stages of one pathway.
+    visualization: {product: ed_flow, visual: ed_milestones}
+    dashboard: {product: ed_flow, visual: ed_milestones}
+
+  - key: ed_volume
+    class: metric_lookup
+    label: ED stays and admitted share
+    example: How many ED stays are in the sample, and what share was admitted?
+    match:
+      all: [ed]
+      any: [[volume, count_stat, share, disposition]]
+      not: [duration, coverage, shift, hour_of_day, quality, exclusion, bottleneck, target, pyxis]
+    source: {product: ed_flow, visual: kpi_ed_visits}
+    dimension: null
+    statistics: {share: ed_admitted_share, count_stat: ed_visit_volume}
+    default_statistic: count_stat
+    value_statistics: {"disposition:ADMITTED": share}
+    absorbs: ["disposition:ADMITTED"]
+    filters: [acuity, arrival_mode, shift]
+    template: lookup
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - The open demo contains a small subset of ED stays.
+    interpretation: The admitted share sets context for admission-based measures such as boarding.
+    visualization: none
+    dashboard: {product: ed_flow, visual: kpi_ed_visits}
+
+  - key: ed_arrivals_by_shift
+    class: comparison
+    label: ED arrivals by shift
+    example: Which shift has the most ED arrivals?
+    match:
+      all: [ed, shift]
+      not: [duration, target, bottleneck]
+      prefer: [volume, count_stat, rank, share]
+    source: {product: ed_flow, visual: ed_arrivals_by_shift}
+    dimension: shift
+    statistics: {share: ed_admitted_share, count_stat: ed_visit_volume}
+    default_statistic: count_stat
+    value_statistics: {"disposition:ADMITTED": share}
+    absorbs: ["disposition:ADMITTED"]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Shift is the shift of arrival.
+    interpretation: Arrival volume by shift shows when demand reaches the ED in this sample.
+    visualization: {product: ed_flow, visual: ed_arrivals_by_shift}
+    dashboard: {product: ed_flow, visual: ed_arrivals_by_shift}
+
+  - key: ed_coverage
+    class: coverage
+    label: ED stays with lab or medication timing
+    example: How many ED stays have usable laboratory timing?
+    match:
+      all: [ed]
+      any: [[coverage]]
+      not: [bottleneck, exclusion]
+    source: {product: ed_flow, visual: ed_coverage}
+    dimension: null
+    statistics: {pyxis: ed_pyxis_chart_coverage_rate, lab: ed_first_lab_coverage_rate, count_stat: ed_visit_volume}
+    default_statistic: lab
+    context_metrics: [ed_visit_volume]
+    also:
+      - {product: executive_overview, visual: quality_summary, series: ED_ARRIVAL_TO_FIRST_LAB_COLLECTION,
+         metrics: [tat_eligible_volume, tat_population_volume]}
+    filters: [acuity, arrival_mode, disposition, shift]
+    template: lookup
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - A lab or medication must be attributed to the ED stay's time window to count.
+    interpretation: Coverage says how many stays can contribute to the first-lab and first-medication milestones at all.
+    visualization: none
+    dashboard: {product: ed_flow, visual: ed_coverage}
+
+  # ================================================================== Laboratory
+  - key: lab_first_overall
+    class: metric_lookup
+    label: Lab collection to first result
+    example: What is the P90 STAT laboratory turnaround time?
+    match:
+      all: [lab, duration]
+      not: [bottleneck, distribution, target, workflow_stage, exclusion, quality, volume_vs_tat]
+    source: {product: lab_performance, visual: kpi_lab_first}
+    dimension: null
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_priority, lab_category, shift]
+    template: lookup
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Point-of-care-like (Blood Gas) specimens are excluded from lab turnaround statistics.
+    interpretation: Collection to first result is when the first result of a specimen became available to clinicians.
+    visualization: none
+    dashboard: {product: lab_performance, visual: kpi_lab_first}
+
+  - key: lab_tat_by_priority
+    class: comparison
+    label: Lab turnaround by priority (first and last result)
+    example: Which lab priority has longer turnaround time?
+    match:
+      all: [lab, duration]
+      not: [bottleneck, distribution, target, workflow_stage, exclusion, quality, care_unit, lab_category,
+            hour_of_day, shift, lab_test, result_spread]
+      prefer: [compare, rank]
+    source: {product: lab_performance, visual: lab_first_last_by_priority}
+    dimension: lab_priority
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT, last_result: LAB_COLLECT_TO_LAST_RESULT}
+    default_definition: first_result
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Priority is the order priority recorded with the specimen.
+    interpretation: STAT orders are processed first, so a shorter STAT turnaround is the expected direction; the size of the gap is what matters operationally.
+    visualization: {product: lab_performance, visual: lab_first_last_by_priority}
+    dashboard: {product: lab_performance, visual: lab_first_last_by_priority}
+
+  - key: lab_tat_by_care_unit
+    class: ranking
+    label: Lab first-result turnaround by care unit
+    example: Which care units have the longest lab turnaround time?
+    match:
+      all: [lab, duration, care_unit]
+      not: [bottleneck, distribution, target, volume_vs_tat]
+      prefer: [rank, compare]
+    source: {product: lab_performance, visual: lab_by_care_unit}
+    dimension: care_unit
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_priority, lab_category, shift]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Care unit is the unit the patient was in at collection; unattributed specimens are shown as their own group.
+      - Units differ in priority mix, which affects their turnaround.
+    interpretation: Care units with a longer median wait longer for first results in this sample; the mix of STAT and routine orders differs by unit.
+    visualization: {product: lab_performance, visual: lab_by_care_unit}
+    dashboard: {product: lab_performance, visual: lab_by_care_unit}
+
+  - key: lab_tat_by_category
+    class: comparison
+    label: Lab first-result turnaround by lab category
+    example: Do chemistry and hematology differ in turnaround time?
+    match:
+      all: [lab, duration, lab_category]
+      not: [bottleneck, distribution, target]
+      prefer: [compare, rank]
+    source: {product: lab_performance, visual: lab_by_category}
+    dimension: lab_category
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_priority, shift]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Blood Gas specimens are point-of-care-like and excluded, so Blood Gas has no eligible specimens.
+    interpretation: Categories group tests run on different analysers and workflows.
+    visualization: {product: lab_performance, visual: lab_by_category}
+    dashboard: {product: lab_performance, visual: lab_by_category}
+
+  - key: lab_tat_by_test
+    class: ranking
+    label: Turnaround by individual lab test
+    example: Which lab tests take the longest from collection to result?
+    match:
+      all: [lab, duration]
+      any: [[lab_test, test_word, per_test]]
+      not: [bottleneck, distribution, target, pipeline_tests, pass_fail]
+      prefer: [rank]
+    source: {product: lab_performance, visual: lab_tests_ranked}
+    dimension: lab_test
+    statistics: {median: tat_median_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {per_test: LAB_RESULT_COLLECT_TO_AVAILABLE}
+    default_definition: per_test
+    filters: [lab_priority, lab_category, shift]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Per-test turnaround measures each result from its specimen's collection to that result's availability.
+    interpretation: Tests with longer turnaround are candidates for a closer look at their analyser or send-out workflow.
+    visualization: {product: lab_performance, visual: lab_tests_ranked}
+    dashboard: {product: lab_performance, visual: lab_tests_ranked}
+
+  - key: lab_tat_by_shift
+    class: comparison
+    label: Lab first-result turnaround by collection shift
+    example: Are lab results slower on the night shift?
+    match:
+      all: [lab, duration, shift]
+      not: [bottleneck, distribution, target]
+      prefer: [compare, rank]
+    source: {product: lab_performance, visual: lab_by_shift}
+    dimension: shift
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_priority, lab_category]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Shift is the shift of collection, from the time of day only (dates are shifted).
+    interpretation: Shift differences combine staffing patterns, order mix and batch timing, which this data cannot separate.
+    visualization: {product: lab_performance, visual: lab_by_shift}
+    dashboard: {product: lab_performance, visual: lab_by_shift}
+
+  - key: lab_tat_by_hour
+    class: ranking
+    label: Lab first-result turnaround by collection hour and priority
+    example: At which hour are lab results slowest?
+    match:
+      all: [lab, duration, hour_of_day]
+      not: [bottleneck, distribution, target, volume]
+      prefer: [rank]
+    source: {product: lab_performance, visual: lab_priority_hour_heatmap}
+    dimension: hour_of_day
+    group_dimension: lab_priority
+    statistics: {median: tat_median_minutes}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    template: rank_within
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Hours with few specimens are withheld for that priority.
+    interpretation: The slowest collection hours point to when results queue up; they are observed hours, not causes.
+    visualization: {product: lab_performance, visual: lab_priority_hour_heatmap}
+    dashboard: {product: lab_performance, visual: lab_priority_hour_heatmap}
+
+  - key: lab_collections_by_hour
+    class: ranking
+    label: Specimen collections by hour of day
+    example: When are most lab specimens collected?
+    match:
+      all: [lab, hour_of_day]
+      not: [duration, target, bottleneck]
+      prefer: [volume, count_stat, rank]
+    source: {product: lab_performance, visual: lab_collections_by_hour}
+    dimension: hour_of_day
+    statistics: {count_stat: lab_specimen_volume}
+    default_statistic: count_stat
+    filters: [lab_priority, lab_category, shift]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Hours come from the time of day only; dates are shifted.
+    interpretation: Collection peaks show when laboratory demand arrives, for example early-morning rounds.
+    visualization: {product: lab_performance, visual: lab_collections_by_hour}
+    dashboard: {product: lab_performance, visual: lab_collections_by_hour}
+
+  - key: lab_distribution
+    class: distribution
+    label: Distribution of lab time to first result
+    example: How variable is laboratory TAT?
+    match:
+      all: [lab, duration, distribution]
+      not: [bottleneck, target]
+    source: {product: lab_performance, visual: lab_first_box_by_priority}
+    dimension: lab_priority
+    statistics: {p10: tat_p10_minutes, p25: tat_p25_minutes, median: tat_median_minutes, p75: tat_p75_minutes,
+                 p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_category, shift]
+    template: distribution
+    evidence: [all]
+    limitations:
+      - Percentiles are calculated from eligible detail rows of each group.
+    interpretation: The spread between P10 and P90 shows how predictable turnaround is; a long upper tail means some specimens wait far longer than typical.
+    visualization: {product: lab_performance, visual: lab_first_histogram}
+    dashboard: {product: lab_performance, visual: lab_first_box_by_priority}
+
+  - key: lab_target
+    class: target_performance
+    label: Lab first-result turnaround against demo targets
+    example: What percentage of routine lab workflows are within target?
+    match:
+      all: [lab, target]
+      not: [bottleneck, lab_category, outside]
+    source: {product: lab_performance, visual: kpi_lab_first}
+    dimension: null
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, share: tat_within_target_rate}
+    default_statistic: share
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    filters: [lab_priority, lab_category, shift]
+    template: target
+    evidence: [requested_statistic, sample_size, target]
+    limitations:
+      - Demo targets are illustrative and differ by priority (STAT and routine have separate thresholds).
+    interpretation: The share within target counts each specimen against its own priority's demo threshold.
+    visualization: {product: lab_performance, visual: lab_target_status_by_priority}
+    dashboard: {product: lab_performance, visual: lab_target_status_by_priority}
+
+  - key: lab_target_status
+    class: target_performance
+    label: Which lab groups are outside their demo target
+    example: Which categories are outside the demo target?
+    match:
+      all: [lab, target]
+      any: [[outside, rank, lab_category, compare]]
+      not: [bottleneck]
+    source: {product: lab_performance, visual: lab_detail_table}
+    dimension: lab_priority
+    group_dimension: lab_category
+    statistics: {median: tat_median_minutes, share: tat_within_target_rate}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    template: target_status
+    evidence: [requested_statistic, sample_size, target]
+    limitations:
+      - Demo targets are set per priority; each priority-and-category group is compared with its priority's demo target.
+    interpretation: Groups outside their demo target are where the typical specimen waits longer than the illustrative threshold.
+    visualization: {product: lab_performance, visual: lab_detail_table}
+    dashboard: {product: lab_performance, visual: lab_detail_table}
+
+  - key: lab_result_spread
+    class: comparison
+    label: Time from first to last result, by priority
+    example: How long from the first to the last result of a specimen?
+    match:
+      all: [lab, result_spread]
+      not: [bottleneck, target]
+    source: {product: lab_performance, visual: lab_result_spread}
+    dimension: lab_priority
+    statistics: {median: tat_median_minutes, p90: tat_p90_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {result_spread: LAB_FIRST_TO_LAST_RESULT}
+    default_definition: result_spread
+    filters: [lab_category, shift]
+    template: breakdown
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - Only specimens with every result available are included.
+    interpretation: The spread is how long a specimen stays partially resulted after the first value is out.
+    visualization: {product: lab_performance, visual: lab_result_spread}
+    dashboard: {product: lab_performance, visual: lab_result_spread}
+
+  - key: lab_volume
+    class: metric_lookup
+    label: Lab specimens and result completeness
+    example: How many lab specimens are analysed?
+    match:
+      all: [lab]
+      any: [[volume, count_stat, completeness]]
+      not: [duration, hour_of_day, exclusion, care_unit, attribution, bottleneck, target, ed, ed_entity, coverage]
+    source: {product: lab_performance, visual: kpi_lab_volume}
+    dimension: null
+    statistics: {completeness: lab_result_completeness_rate, count_stat: lab_specimen_volume}
+    default_statistic: count_stat
+    filters: [lab_priority, lab_category, shift]
+    template: lookup
+    evidence: [requested_statistic, sample_size]
+    limitations:
+      - A specimen's result set is complete when every result has an availability time.
+    interpretation: Volume and completeness set the denominator for every lab turnaround figure.
+    visualization: none
+    dashboard: {product: lab_performance, visual: kpi_lab_volume}
+
+  - key: lab_specimen_context
+    class: coverage
+    label: How complete and attributable lab specimens are
+    example: How many specimens can be attributed to a care unit?
+    match:
+      all: [lab]
+      any: [[attribution, coverage]]
+      not: [bottleneck, exclusion, ed, ed_entity]
+    source: {product: lab_performance, visual: lab_specimen_context}
+    dimension: null
+    statistics: {attribution: lab_care_unit_attribution_rate, completeness: lab_result_completeness_rate,
+                 count_stat: lab_specimen_volume}
+    default_statistic: attribution
+    filters: [lab_priority, lab_category, shift]
+    template: profile
+    evidence: [all]
+    limitations:
+      - Attribution needs a matching transfer interval (care unit) or ED stay window (ED).
+    interpretation: Attribution rates show how much of the lab data can be joined to where the patient was.
+    visualization: none
+    dashboard: {product: lab_performance, visual: lab_specimen_context}
+
+  - key: lab_exclusions
+    class: data_quality
+    label: Lab specimens excluded from first-result turnaround, by reason
+    example: How many lab workflows were excluded and why?
+    match:
+      all: [lab]
+      any: [[exclusion]]
+      not: [ed]
+    source: {product: lab_performance, visual: lab_exclusions}
+    dimension: exclusion_reason
+    statistics: {count_stat: tat_excluded_volume}
+    default_statistic: count_stat
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    also:
+      - {product: executive_overview, visual: kpi_lab_exclusions,
+         metrics: [tat_excluded_volume, tat_population_volume, tat_exclusion_rate]}
+    template: breakdown
+    evidence: [requested_statistic]
+    limitations:
+      - Whole-definition exclusion accounting is shown exactly because it describes pipeline processing, not a patient group.
+    interpretation: Every excluded specimen keeps a reason code; nothing is deleted, so population = eligible + excluded reconciles exactly.
+    visualization: {product: lab_performance, visual: lab_exclusions}
+    dashboard: {product: data_quality, visual: exclusion_reasons}
+
+  - key: lab_volume_vs_tat
+    class: comparison
+    label: Care-unit volume and lab turnaround
+    example: Do busier care units get lab results faster or slower?
+    match:
+      all: [lab]
+      any: [[volume_vs_tat]]
+      not: [bottleneck]
+    source: {product: lab_performance, visual: lab_care_unit_scatter}
+    dimension: care_unit
+    statistics: {median: tat_median_minutes, count_stat: tat_eligible_volume}
+    default_statistic: median
+    definitions: {first_result: LAB_COLLECT_TO_FIRST_RESULT}
+    template: chart_only
+    evidence: []
+    limitations:
+      - Correlation does not establish causation. H-Analyze does not compute a correlation coefficient for this view.
+    interpretation: The scatter places each care unit by specimen volume (log scale) and median time to first result, so any association can be inspected unit by unit. Volume and turnaround both depend on the unit's priority mix and patients.
+    visualization: {product: lab_performance, visual: lab_care_unit_scatter}
+    dashboard: {product: lab_performance, visual: lab_care_unit_scatter}
+
+  # ================================================================== Workflow bottlenecks
+  - key: ed_bottleneck
+    class: workflow_bottleneck
+    label: Where admitted-patient ED time accumulates
+    example: Where does admitted-patient ED time accumulate?
+    match:
+      all: [ed]
+      any: [[bottleneck, workflow_stage, stage_mean_topic]]
+      not: [lab, quality, exclusion]
+    source: {product: workflow_bottlenecks, visual: ed_stage_mean}
+    dimension: workflow_stage
+    statistics: {share: stage_share_of_path_time, mean: stage_mean_minutes, count_stat: complete_path_volume}
+    default_statistic: share
+    absorbs: ["disposition:ADMITTED"]
+    filters: [acuity]
+    template: bottleneck
+    evidence: [all]
+    limitations:
+      - Stage means can be decomposed additively. Medians cannot.
+      - Only complete paths, where every stage is measurable, are included.
+    interpretation: The stage with the largest share of mean pathway time is where most measurable elapsed time occurs; it is not by itself a cause.
+    visualization: {product: workflow_bottlenecks, visual: ed_stage_mean}
+    dashboard: {product: workflow_bottlenecks, visual: ed_stage_mean}
+
+  - key: lab_bottleneck
+    class: workflow_bottleneck
+    label: Which stage contributes most to the lab pathway
+    example: Which stage contributes most to the lab pathway?
+    match:
+      all: [lab]
+      any: [[bottleneck, workflow_stage, stage_mean_topic]]
+      not: [ed, quality, exclusion]
+    source: {product: workflow_bottlenecks, visual: lab_stage_mean}
+    dimension: workflow_stage
+    statistics: {share: stage_share_of_path_time, mean: stage_mean_minutes, count_stat: complete_path_volume}
+    default_statistic: share
+    filters: [lab_priority]
+    template: bottleneck
+    evidence: [all]
+    limitations:
+      - Stage means can be decomposed additively. Medians cannot.
+      - Only specimens with every result available (complete paths) are included.
+    interpretation: The larger stage share shows where measurable lab time accumulates between collection and the last result.
+    visualization: {product: workflow_bottlenecks, visual: lab_stage_mean}
+    dashboard: {product: workflow_bottlenecks, visual: lab_stage_mean}
+
+  - key: complete_paths
+    class: coverage
+    label: Workflows with every stage measured
+    example: How many workflows have every stage measured?
+    match:
+      all: [complete_path]
+    source: {product: workflow_bottlenecks, visual: complete_paths}
+    dimension: null
+    group_by: series
+    statistics: {count_stat: complete_path_volume}
+    default_statistic: count_stat
+    template: breakdown
+    evidence: [requested_statistic]
+    limitations:
+      - A path is complete only when every stage has a valid start and end time.
+    interpretation: Complete paths are the population of the stage decomposition; incomplete paths are not imputed.
+    visualization: none
+    dashboard: {product: workflow_bottlenecks, visual: complete_paths}
+
+  # ================================================================== Data quality (evidence-backed)
+  - key: dq_exclusion_rates
+    class: data_quality
+    label: Which measures lose the largest share of their population to exclusions
+    example: Which measures have the highest exclusion rate?
+    match:
+      all: [exclusion]
+      any: [[share, rank, compare]]
+      not: [lab, ed]
+    source: {product: data_quality, visual: exclusion_rates}
+    dimension: null
+    group_by: series
+    statistics: {share: tat_exclusion_rate, count_stat: tat_population_volume}
+    default_statistic: share
+    template: breakdown
+    evidence: [requested_statistic]
+    limitations:
+      - Exclusion accounting covers whole definitions and is shown exactly.
+    interpretation: A high exclusion rate means many workflows lack a valid start or end time for that measure; each exclusion keeps a reason code.
+    visualization: {product: data_quality, visual: exclusion_rates}
+    dashboard: {product: data_quality, visual: exclusion_rates}
+
+  - key: dq_reconciliation
+    class: data_quality
+    label: Source-to-staging row reconciliation
+    example: Were any source rows lost in the pipeline?
+    match:
+      any: [[reconcile]]
+      not: [exclusion, lab, ed]
+    source: {product: data_quality, visual: kpi_source_rows}
+    dimension: null
+    statistics: {count_stat: pipeline_raw_rows}
+    default_statistic: count_stat
+    template: profile
+    evidence: [all]
+    limitations:
+      - Reconciliation counts rows per source table; it does not judge whether a row's values are clinically correct.
+    interpretation: Every raw row reaching staging (zero rows lost) means nothing was silently dropped at load.
+    visualization: {product: data_quality, visual: source_reconciliation}
+    dashboard: {product: data_quality, visual: source_reconciliation}
+
+  - key: dq_tests
+    class: data_quality
+    label: Data tests in the last build
+    example: How many data tests passed?
+    match:
+      any: [[pipeline_tests, test_word], [pass_fail, pipeline_tests, volume, count_stat]]
+      not: [duration, lab_test, per_test]
+    source: {product: data_quality, visual: kpi_tests}
+    dimension: null
+    statistics: {count_stat: pipeline_tests_passed}
+    default_statistic: count_stat
+    template: profile
+    evidence: [all]
+    limitations:
+      - Warnings are kept visible on purpose; they are real findings in the source data, not failures of the pipeline.
+    interpretation: Tests run on every build; a failing test stops the build, while warning-severity tests report rows for review.
+    visualization: {product: data_quality, visual: pipeline_warnings}
+    dashboard: {product: data_quality, visual: kpi_tests}

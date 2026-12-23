@@ -7,13 +7,15 @@ name: CI
 #  - open-demo:  downloads the OPEN MIMIC demo files from PhysioNet, verifies SHA-256,
 #                builds the warehouse, runs the demo tests, validates the registry against
 #                the demo, runs governed CLI queries (including a rejected calendar request),
-#                exports the public snapshot (as a check only: not uploaded or deployed) and
-#                generates dbt docs (build check only).
+#                exports the public snapshot (as a check only: not uploaded or deployed),
+#                answers the Ask H-Analyze golden questions against that snapshot (grounded
+#                evidence, withheld groups, no ungrounded number) and generates dbt docs
+#                (build check only).
 #                Downloads retry transient network errors a bounded number of times. A
 #                persistent PhysioNet outage fails with exit code 3 and an "Upstream download
 #                failed" annotation, so it is not mistaken for an application failure.
-#  - frontend:   the React dashboard (web/): locked install, typecheck, unit tests, build.
-#                It needs no data; the deployed site is built by pages.yml, which runs only
+#  - frontend:   the React dashboard (web/): locked install, typecheck, unit tests (incl. the
+#                Ask H-Analyze parser and golden-question interpretation), build. It needs no data; the deployed site is built by pages.yml, which runs only
 #                after this workflow succeeds on main (ADR-009).
 
 on:
@@ -62,6 +64,9 @@ jobs:
         run: |
           uv run h-analyze metrics validate --target fixtures
           uv run h-analyze metrics docs --check
+
+      - name: Ask H-Analyze intent registry (intents, lexicon, golden questions vs metric registry)
+        run: uv run h-analyze ask validate
 
       - name: dbt deps / parse / compile (fixtures target)
         run: |
@@ -116,6 +121,16 @@ jobs:
         run: |
           uv run h-analyze export-dashboard --target demo
           uv run h-analyze scan-public generated/dashboard --target demo --require-ids
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Ask H-Analyze golden questions answered on the exported snapshot
+        run: |
+          npm ci --prefix web
+          node web/scripts/copy-snapshot.mjs
+          cd web && npx vitest run tests/unit/ask.golden.test.ts tests/unit/ask.test.ts tests/unit/snapshot.test.ts
       - name: dbt docs generate (build check only; not uploaded or deployed)
         run: uv run h-analyze docs --target demo
       - name: Confirm downloaded data is not tracked by git
@@ -142,7 +157,7 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npx tsc -b
-      - name: Unit tests (presentation, filters, provider, components)
+      - name: Unit tests (presentation, filters, provider, components, Ask H-Analyze parser and golden interpretation)
         run: npx vitest run
       - name: Production build (no data needed; the snapshot is added by pages.yml)
         run: npx vite build

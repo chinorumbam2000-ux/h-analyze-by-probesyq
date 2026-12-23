@@ -34,12 +34,16 @@ Disclosure control              primary + complementary suppression, exact linea
                                 published together (h_analyze.analytics.disclosure; ADR-008)
         ↓
 Public snapshot                 h-analyze export-dashboard → generated/dashboard/*.json: pages + single-filter
-                                slices, aggregates only, audited; independent scan (h-analyze scan-public); gitignored
+                                slices, Ask H-Analyze registry + evidence, aggregates only, audited; independent
+                                scan (h-analyze scan-public, incl. evidence ↔ shown-cell cross-check); gitignored
         ↓
 Dashboard                       web/: React + TypeScript + Vite + Tailwind + ECharts; StaticSnapshotProvider;
                                 built and deployed to GitHub Pages by pages.yml after CI passes (ADR-009)
         ↓
-AI Analytics                    (Phase 6, future) Ask H-Analyze over governed evidence objects
+Ask H-Analyze                   analytics/ask/*.yml: lexicon, registered intents bound to published visuals,
+                                knowledge answers, golden questions (ADR-010). The export adds ask/registry.json and
+                                evidence objects of the SAME protected results; the browser parses the question,
+                                picks one intent and phrases the answer from evidence only. No LLM, no SQL, no server
 ```
 
 ## Build targets
@@ -60,8 +64,8 @@ h-analyze-by-probesyq/
 ├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build; frontend
 ├── .github/workflows/pages.yml     after CI on main: rebuild from source, test, export, audit, scan, build, deploy Pages
 ├── docs/
-│   ├── adr/                        ADR-001 … ADR-009
-│   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md
+│   ├── adr/                        ADR-001 … ADR-010
+│   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md · ask-h-analyze.md
 │   ├── analytical-api-contract.md  request / result / error contract of the governed query layer
 │   ├── master-blueprint.md         product blueprint (amended by the ADRs)
 │   └── dataset-selection.md        Phase 1 dataset evaluation (v1.1)
@@ -71,6 +75,7 @@ h-analyze-by-probesyq/
 │   ├── external/                   future reference data (gitignored)
 │   └── fixtures/synthetic/         committed synthetic CSVs (source column layout, no real rows)
 ├── analytics/metrics/              governed registry: metrics.yml, dimensions.yml, policy.yml, products.yml
+├── analytics/ask/                  Ask H-Analyze: lexicon.yml, intents.yml, knowledge.yml, golden_questions.yml
 ├── analytics/dbt/
 │   ├── dbt_project.yml · profiles.yml · packages.yml · package-lock.yml
 │   ├── models/staging/{mimic_ed,mimic_hosp}/
@@ -82,9 +87,11 @@ h-analyze-by-probesyq/
 │   └── macros/
 ├── src/h_analyze/                  CLI, manifest, acquisition, raw loader, pipeline-status collector, leak guard
 │   └── analytics/                  registry loader + validator, request contract, query engine, targets,
-│                                   products, evidence, export, disclosure audit, safety scan, doc generation
+│                                   products, evidence, export, disclosure audit, safety scan, doc generation,
+│                                   Ask H-Analyze registry validation and evidence bundles (ask.py)
 ├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline, analytics layer
-├── web/                            React dashboard: src/ (data provider, charts, pages), tests/unit (Vitest),
+├── web/                            React dashboard: src/ (data provider, charts, pages, ask/ question layer),
+│                                   tests/unit (Vitest),
 │                                   tests/e2e (Playwright); public/data is the copied snapshot (gitignored)
 ├── generated/                      public dashboard snapshots (gitignored, leak-guarded, never committed)
 └── warehouse/                      DuckDB files (gitignored)
@@ -174,5 +181,5 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 | 3 *(done)* | Admission linkage, first-lab and Pyxis milestones, care-unit attribution, dimensions, entity and stage facts, targets, DQ flags, population funnel, pipeline-status mart. `dim_era` deferred (ADR-002 revision) |
 | 4 *(done)* | Governed metric registry and controlled query engine (ADR-007), analytical API contract, five dashboard data products, public static snapshot export, bounded download retries |
 | 5 *(done)* | Complementary disclosure control (ADR-008); React dashboard on a build-time static snapshot, deployed to GitHub Pages (ADR-009). No backend. |
-| 6 | Ask H-Analyze: evidence-grounded natural-language analytics (aggregate-only tools, open-demo tier only; ADR-004) |
+| 6 *(done)* | Ask H-Analyze (ADR-010): deterministic, registry-driven natural-language analytics in the browser over the published, disclosure-protected results; evidence for every number; golden questions in CI. No LLM, no text-to-SQL, no server |
 | 7 | Live analytics provider (thin service over the same engine and audit), demo hardening |

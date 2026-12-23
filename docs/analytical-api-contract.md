@@ -178,9 +178,9 @@ The threshold is an H-Analyze policy ([data-policy.md](data-policy.md)), not a d
 | `limitations` | Tier scope note, the definition's known limitation, each metric's and dimension's limitations, and the disclosure limitation for public results. |
 | `interpretation` | What may and may not be concluded from the result. |
 
-## 9. Evidence objects (AI readiness; no LLM is implemented)
+## 9. Evidence objects (consumed by Ask H-Analyze; no LLM is implemented)
 
-`evidence_from_result(result)` turns each displayable cell into:
+`evidence_from_result(result, include_totals=False)` turns each displayable cell into the object below. It adds `display` (the published display text), `dimension_values` (group codes), `scope` (`row`, or `total` for the totals row when `include_totals` is set) and `disclosure` (only for whole-definition accounting cells):
 
 ```json
 {"finding": "Median TAT (Lab collection to first result available) for lab priority STAT is 59.0 min (n = 5,257); approaching target against DEMO_LAB_FIRST_STAT (60 min, demo_target).",
@@ -191,11 +191,13 @@ The threshold is an H-Analyze policy ([data-policy.md](data-policy.md)), not a d
  "limitations": ["..."], "data_tier": "Open MIMIC demo · Illustrative sample", "source_query_id": "q_74683bef74164a58"}
 ```
 
-A future analyst may only state findings that are evidence objects, citing `source_query_id`. Withheld and missing cells produce no evidence. Credentialed results are never sent to an external LLM service.
+Withheld and missing cells produce no evidence. `unavailable_cells(result)` lists them as `{metric, dimensions, dimension_values, status, display}`, with labels and public status only and no value, n or rank, so a caller can say "ESI 4 is withheld".
+
+**Ask H-Analyze** ([ADR-010](adr/ADR-010-ask-h-analyze.md), [ask-h-analyze.md](ask-h-analyze.md)) states only findings that are evidence objects, citing `source_query_id`. It maps each question to a registered intent (`analytics/ask/`), validated against this registry. Each intent names one published dashboard visual, its permitted metrics, TAT definitions, grouping dimension and page filters; no request is built from free text, and no SQL is generated. Credentialed results are never sent to an external LLM service.
 
 ## 10. Public snapshot
 
-`uv run h-analyze export-dashboard [--target demo] [--out generated/dashboard]` writes `manifest.json` (format, tier, pipeline run, disclosure rule, SHA-256 of every file, `contains_row_level_data: false`), `registry.json` (public metric and dimension metadata, targets, tier labels, design tokens, visual rules) and `products/<page>.json` (each visual's governed result with `audience: public`). The export refuses non-public tiers and any document containing row-level identifier fields. The output is gitignored and not committed.
+`uv run h-analyze export-dashboard [--target demo] [--out generated/dashboard]` writes `manifest.json` (format, tier, pipeline run, disclosure rule, SHA-256 of every file, `contains_row_level_data: false`), `registry.json` (public metric and dimension metadata, targets, tier labels, design tokens, visual rules) and `products/<page>.json` (each visual's governed result with `audience: public`). It also writes the filter slices, `ask/registry.json` (the validated Ask H-Analyze intent registry, the evidence-file index and each page's filters) and `ask/evidence/<product>/<visual>.json`. The evidence files hold the evidence objects and unavailable cells of the base result and of the page-filter slices that intents use, taken from the protected results after disclosure control, with result-level context (tier, quality context, limitations) stored once per result. `h-analyze scan-public` fails if any evidence object does not match a shown published cell (query id, grouping, metric, value, n). The export refuses non-public tiers and any document containing row-level identifier fields. The output is gitignored and not committed.
 
 ## 11. Errors
 

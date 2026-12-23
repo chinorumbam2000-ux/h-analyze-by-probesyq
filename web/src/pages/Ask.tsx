@@ -1,0 +1,343 @@
+// Ask H-Analyze: natural-language questions over the governed, published results (ADR-010).
+// Deterministic: a registered intent per question, evidence for every number, no SQL, no model.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Answer } from "../ask/compose";
+import { pageLabel } from "../ask/compose";
+import { MAX_QUESTION_LENGTH } from "../ask/engine";
+import type { Turn } from "../ask/session";
+import { sessionFor } from "../ask/session";
+import { AnswerVisual, EvidencePanel, FigureList } from "../components/AskParts";
+import { useLoad, useProvider } from "../data/context";
+import type { Manifest, Registry } from "../data/types";
+import type { Go } from "../lib/route";
+import { ASK_PAGE, hrefFor, pageForProduct } from "../lib/route";
+
+/** Side-by-side evidence panel from this width; below it, evidence collapses under each answer. */
+const WIDE_QUERY = "(min-width: 1000px)";
+
+function useMedia(query: string): boolean {
+  const get = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : true);
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+}
+
+function Starters({ starters, onAsk, compact, disabled }: { starters: string[]; onAsk: (q: string) => void; compact?: boolean; disabled: boolean }) {
+  return (
+    <section className={`ask-starters ${compact ? "is-compact" : ""}`} aria-labelledby={compact ? "ask-more-h" : "ask-start-h"} data-testid="ask-starters">
+      <h2 id={compact ? "ask-more-h" : "ask-start-h"} className="ask-starters-title">
+        {compact ? "More questions to try" : "Try a question"}
+      </h2>
+      <ul>
+        {starters.map((q) => (
+          <li key={q}>
+            <button type="button" className="ask-chip-btn" onClick={() => onAsk(q)} disabled={disabled}>
+              {q}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface AnswerProps {
+  answer: Answer;
+  registry: Registry;
+  tierLabel: string;
+  wide: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  onAsk: (q: string) => void;
+  onGo: Go;
+  disabled: boolean;
+}
+
+function AnswerCard({ answer, registry, tierLabel, wide, selected, onSelect, onAsk, onGo, disabled }: AnswerProps) {
+  const dash = answer.dashboard;
+  const page = dash ? pageForProduct(dash.product) : undefined;
+  const eyebrow = answer.kind === "decline" ? "Not available in this demo" : answer.kind === "clarify" ? "Clarification needed" : answer.classLabel;
+  const hasVisual = answer.visual !== null && answer.groups.filter((g) => g.value !== null).length >= (answer.visual === "bars" ? 2 : 1);
+  return (
+    <div
+      className={`ask-answer kind-${answer.kind} ${selected && wide ? "is-selected" : ""}`}
+      data-testid="ask-answer"
+      data-kind={answer.kind}
+      data-intent={answer.intentKey ?? ""}
+    >
+      <div className="ask-answer-head">
+        <p className="eyebrow">{eyebrow}</p>
+        {answer.contextUsed && <span className="ask-tag">Follow-up · used the previous question</span>}
+      </div>
+      <p className="ask-headline" data-testid="ask-headline">
+        {answer.headline}
+      </p>
+      {hasVisual ? <AnswerVisual answer={answer} tokens={registry.design_tokens} /> : <FigureList groups={answer.groups} />}
+      {answer.withheld.length > 0 && (
+        <p className="ask-withheld" data-testid="ask-withheld">
+          <span className="font-semibold">Withheld</span> under the public small-cell disclosure policy, and not ranked: {answer.withheld.join(", ")}.
+        </p>
+      )}
+      {answer.points.length > 0 && (
+        <ul className="ask-points">
+          {answer.points.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      {answer.interpretation && (
+        <p className="ask-interp">
+          <span className="font-semibold">Interpretation. </span>
+          {answer.interpretation}
+        </p>
+      )}
+      {answer.limitations.length > 0 && (
+        <div className="ask-limits" data-testid="ask-limitations">
+          <p className="font-semibold">{answer.limitations.length > 1 ? "Limitations" : "Limitation"}</p>
+          <ul>
+            {answer.limitations.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {answer.options.length > 0 && (
+        <div className="ask-options" role="group" aria-label={answer.kind === "clarify" ? "Choose what you meant" : "Questions you can ask instead"}>
+          {answer.options.map((o) => (
+            <button key={o.question} type="button" className="ask-chip-btn" onClick={() => onAsk(o.question)} disabled={disabled}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {(page || (wide && answer.kind === "answer")) && (
+        <div className="ask-actions">
+          {page && dash && (
+            <a
+              href={hrefFor(page.slug, dash.filter, dash.visual)}
+              className="ask-link"
+              data-testid="ask-deeplink"
+              onClick={(e) => {
+                e.preventDefault();
+                onGo(page.slug, dash.filter, dash.visual);
+              }}
+            >
+              View this in {pageLabel(dash.product)} →
+            </a>
+          )}
+          {wide && answer.kind === "answer" && (
+            <button type="button" className="btn-link" aria-pressed={selected} onClick={onSelect}>
+              {selected ? "Evidence shown" : "Show evidence"} ({answer.evidence.length + answer.metadata.length})
+            </button>
+          )}
+        </div>
+      )}
+      {!wide && answer.kind === "answer" && (
+        <details className="ask-evidence-inline" data-testid="evidence-inline">
+          <summary>
+            Evidence ({answer.evidence.length + answer.metadata.length}) and how this was answered
+          </summary>
+          <EvidencePanel answer={answer} registry={registry} tierLabel={tierLabel} level={3} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function TurnView({ turn, ...rest }: { turn: Turn } & Omit<AnswerProps, "answer">) {
+  const a = turn.answer;
+  return (
+    <article className="ask-turn" data-testid="ask-turn" aria-label={`Question: ${turn.question}`}>
+      <p className="ask-q">
+        <span className="sr-only">You asked: </span>
+        {turn.question}
+      </p>
+      {a && a.corrected.length > 0 && (
+        <p className="ask-note" data-testid="ask-corrected">
+          Read as: {a.corrected.map((c) => `“${c.from}” → “${c.to}”`).join(", ")}
+        </p>
+      )}
+      {a ? (
+        <AnswerCard answer={a} {...rest} />
+      ) : turn.error ? (
+        <p role="alert" className="ask-answer kind-error">
+          {turn.error}
+        </p>
+      ) : (
+        <p className="ask-answer loading">Looking up the governed results…</p>
+      )}
+    </article>
+  );
+}
+
+export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; registry: Registry; onGo: Go }) {
+  const provider = useProvider();
+  const session = sessionFor(provider);
+  const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const boot = useLoad(() => session.engine.ready().then(() => session.engine.registry!), "ask-registry");
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const log = useRef<HTMLOListElement>(null);
+  const wide = useMedia(WIDE_QUERY);
+  const tier = manifest.data_tier.label;
+
+  useEffect(() => {
+    document.title = `${ASK_PAGE.nav} · H-Analyze by ProbeSyQ`;
+  }, []);
+
+  // Bring the newest answer into view (the input keeps focus for the next question).
+  const last = state.turns[state.turns.length - 1];
+  useEffect(() => {
+    const el = log.current?.lastElementChild as HTMLElement | null;
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+  }, [last?.id, last?.answer]);
+
+  const ask = (q: string) => {
+    if (!q.trim() || state.pending) return;
+    setText("");
+    void session.ask(q);
+    input.current?.focus();
+  };
+
+  const selectedTurn = state.turns.find((t) => t.id === state.selected) ?? [...state.turns].reverse().find((t) => t.answer?.kind === "answer");
+  const selected = selectedTurn?.answer ?? null;
+
+  if (boot.status === "error") {
+    return (
+      <div role="alert" className="card card-wide">
+        <h1 className="page-title">{ASK_PAGE.heading}</h1>
+        <p>The Ask H-Analyze registry could not be loaded ({boot.error.message}). No answers are given rather than unverified ones.</p>
+      </div>
+    );
+  }
+  const reg = boot.status === "ready" ? boot.data : null;
+  const shared = {
+    registry,
+    tierLabel: tier,
+    wide,
+    onAsk: ask,
+    onGo,
+    disabled: state.pending,
+  };
+
+  return (
+    <div className="page ask-page" data-testid="page-ask">
+      <header className="page-head">
+        <h1 className="page-title" tabIndex={-1}>
+          {ASK_PAGE.heading}
+        </h1>
+        <p className="page-question">{ASK_PAGE.question}</p>
+        <ul className="ask-value" aria-label="How Ask H-Analyze answers">
+          <li>
+            <strong>Governed metrics.</strong> Answers read the same registry-defined, tested results as the dashboard.
+          </li>
+          <li>
+            <strong>Semantic intents.</strong> Each question maps to {reg ? reg.intents.length : "a set of"} registered intents, never to free SQL.
+          </li>
+          <li>
+            <strong>Evidence for every number.</strong> Metric, sample size, data quality, source query and data tier.
+          </li>
+          <li>
+            <strong>Disclosure-safe.</strong> Withheld cells stay withheld: never shown, ranked or approximated.
+          </li>
+        </ul>
+      </header>
+
+      <div className={`ask-layout ${wide ? "is-wide" : ""}`}>
+        <section className="ask-main card" aria-labelledby="ask-conv-h">
+          <div className="ask-bar">
+            <h2 id="ask-conv-h" className="ask-bar-title">
+              Conversation
+            </h2>
+            <span className="tier-badge" data-testid="ask-tier" title={manifest.data_tier.scope_note}>
+              {tier}
+            </span>
+            <span className="ask-session-note">Session only · cleared on refresh</span>
+            <button
+              type="button"
+              className="btn-reset ask-clear"
+              onClick={() => {
+                session.clear();
+                setText("");
+                input.current?.focus();
+              }}
+              disabled={state.turns.length === 0}
+            >
+              Clear conversation
+            </button>
+          </div>
+
+          {state.turns.length === 0 && reg && <Starters starters={reg.starters} onAsk={ask} disabled={state.pending} />}
+          {state.turns.length === 0 && !reg && <p className="loading">Loading Ask H-Analyze…</p>}
+
+          {state.turns.length > 0 && (
+            <ol className="ask-log" ref={log} aria-label="Questions and answers">
+              {state.turns.map((t) => (
+                <li key={t.id}>
+                  <TurnView
+                    turn={t}
+                    {...shared}
+                    selected={selectedTurn?.id === t.id}
+                    onSelect={() => session.select(t.id)}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <div role="status" aria-live="polite" className="sr-only" data-testid="ask-status">
+            {state.announcement}
+          </div>
+
+          <form
+            className="ask-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask(text);
+            }}
+          >
+            <label htmlFor="ask-input" className="ask-label">
+              Ask a question about the governed metrics
+            </label>
+            <div className="ask-input-row">
+              <input
+                id="ask-input"
+                ref={input}
+                type="text"
+                value={text}
+                maxLength={MAX_QUESTION_LENGTH}
+                autoComplete="off"
+                spellCheck
+                placeholder="e.g. Which lab priority has longer turnaround time?"
+                aria-describedby="ask-hint"
+                onChange={(e) => setText(e.target.value)}
+                disabled={!reg}
+              />
+              <button type="submit" className="btn-primary" disabled={!reg || state.pending || !text.trim()}>
+                {state.pending ? "Answering…" : "Ask"}
+              </button>
+            </div>
+            <p id="ask-hint" className="hint">
+              Press Enter to ask. Follow-ups such as “What about P90?” use the previous question. Calendar, clinical and patient-level questions are declined.
+            </p>
+          </form>
+
+          {state.turns.length > 0 && reg && <Starters starters={reg.starters} onAsk={ask} compact disabled={state.pending} />}
+        </section>
+
+        {wide && (
+          <aside className="ask-aside card" aria-labelledby="evidence-h" data-testid="evidence-aside">
+            <EvidencePanel answer={selected} registry={registry} tierLabel={tier} headingId="evidence-h" />
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

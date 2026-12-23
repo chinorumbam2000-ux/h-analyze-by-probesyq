@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLoad } from "./data/context";
 import { Methodology, ProofDrawer, REPO_URL } from "./components/Panels";
 import Page from "./pages/Page";
-import { PAGES, hrefFor, useRoute } from "./lib/route";
+import { ASK_PAGE, PAGES, hrefFor, useRoute } from "./lib/route";
+
+// Ask H-Analyze loads on demand: dashboard visitors do not download its registry or code.
+const Ask = lazy(() => import("./pages/Ask"));
 
 export default function App() {
   const boot = useLoad((p) => Promise.all([p.manifest(), p.registry(), p.buildInfo()]), "boot");
@@ -76,8 +79,18 @@ export default function App() {
                 </a>
               </li>
             ))}
-            <li className="nav-next" aria-label="Coming next: Ask H-Analyze, evidence-grounded questions over governed metrics (not available yet)">
-              Ask H-Analyze <span>coming next</span>
+            <li>
+              <a
+                href={hrefFor(ASK_PAGE.slug)}
+                className="nav-ask"
+                aria-current={route.page.slug === ASK_PAGE.slug ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(ASK_PAGE.slug);
+                }}
+              >
+                {ASK_PAGE.nav}
+              </a>
             </li>
           </ul>
         </nav>
@@ -94,15 +107,22 @@ export default function App() {
             </p>
           </section>
         )}
-        <Page
-          key={route.page.slug}
-          def={route.page}
-          filter={route.filter}
-          manifest={manifest}
-          registry={registry}
-          onFilter={(f) => go(route.page.slug, f)}
-          onGo={go}
-        />
+        {route.page.slug === ASK_PAGE.slug ? (
+          <Suspense fallback={<p className="loading">Loading Ask H-Analyze…</p>}>
+            <Ask manifest={manifest} registry={registry} onGo={go} />
+          </Suspense>
+        ) : (
+          <Page
+            key={route.page.slug}
+            def={route.page}
+            filter={route.filter}
+            focus={route.focus}
+            manifest={manifest}
+            registry={registry}
+            onFilter={(f) => go(route.page.slug, f)}
+            onGo={go}
+          />
+        )}
       </main>
       <footer className="site-footer">
         <div className="shell">

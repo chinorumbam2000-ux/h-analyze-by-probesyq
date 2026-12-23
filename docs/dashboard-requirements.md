@@ -69,9 +69,37 @@ Stage bars of **mean** minutes and share of pathway time for the ED admitted pat
 
 Rows and tests by layer (raw → config → staging → intermediate → core → ops); the per-relation audit table (rows in, rows out, eligible, excluded, tests passed / warned / failed); data-quality warnings ranked; source reconciliation (raw = staged, rows lost = 0); exclusions and flags by reason and scope; flagged rows by kind; source-to-metric funnels for ED LOS and lab first result; exclusion rate per measure; lab exclusions by reason × priority. The three known demo warnings (hadm/disposition mismatch, Pyxis charted outside the ED window, admission before ED arrival) are shown as **documented source realities**, not failures. The pipeline run time (`generated_from.pipeline_run_completed_at`) is the build time, not data freshness: the demo sources are static, versioned files.
 
-### 2.6 Ask H-Analyze (future; not implemented)
+### 2.6 Ask H-Analyze (`#/ask`, Phase 6)
 
-A question box that answers **only from evidence objects** ([analytical-api-contract.md §9](analytical-api-contract.md)): each answer cites the metric, value, n, comparison, limitations, tier and `source_query_id` of the governed result it used. It never sees rows, never generates SQL, and refuses calendar questions with the same `calendar_analysis_unavailable` message as the engine. Not built until a later phase, and never fed credentialed rows.
+*Ask a question about the governed metrics; see the evidence behind every number.* Full specification: [ask-h-analyze.md](ask-h-analyze.md) and [ADR-010](adr/ADR-010-ask-h-analyze.md).
+
+- **Title and subtitle.** The title is "Ask H-Analyze". The subtitle is "Ask questions about the governed healthcare metrics in this demonstration. Every numerical answer is grounded in approved analytical results." It is never called a clinical AI assistant.
+- **Header strip.** Four value statements: governed metrics, semantic intents (no free SQL), evidence for every number, disclosure-safe.
+- **Layout.**
+  - Conversation in the main column: question bubbles, answer cards and nine starter chips.
+  - Evidence panel on the right from 1000 px, sticky. Below 1000 px the evidence collapses under each answer as a disclosure.
+  - The tier badge "Open MIMIC demo · Illustrative sample" and "Session only · cleared on refresh" sit in the conversation bar, with **Clear conversation**.
+- **Answer card.**
+  - Order: Answer (one sentence) → small visual or figure list → withheld groups (named, not ranked) → points → Interpretation → Limitation(s) → suggested or clarification buttons → "View this in <page>" and "Show evidence".
+  - A follow-up is tagged "Follow-up · used the previous question". Typo corrections are shown ("Read as: …").
+- **Small visuals**, only when they add something; a single figure gets none:
+  - comparison and ranking: horizontal bars, with value text, n and demo-target status in words and icon;
+  - bottleneck: a stage split of mean pathway time with a legend;
+  - target share: a meter.
+  - Bars use the accent colour; a reference "All records" bar is neutral grey; stage segments use the categorical order with 2 px gaps.
+- **Evidence panel.**
+  - Per source result: a data-quality line, then each evidence object (metric, group, display, target status, n, filter, metric key, source query id) and the tier.
+  - It lists withheld groups, snapshot metadata and documentation links, and the result limitations (collapsed).
+  - "How H-Analyze interpreted this question" shows intent, class, metric, definition, dimension, filters, query id, context and recognised terms.
+  - "How H-Analyze answered" shows the steps.
+  - No SQL and no rows.
+- **Deep links.** `#/<page>?<dimension>=<value>&focus=<visual>` applies the page filter, then scrolls to the visual, focuses it and highlights it. `focus` is never treated as a filter.
+- **Accessibility.**
+  - The input is labelled, and Enter sends; focus stays in the input.
+  - A polite live region announces "Answer: …" and "Conversation cleared."
+  - The evidence panel uses headings, and chart bars are decorative beside visible text.
+  - Status is shown in words and an icon, never colour alone.
+- **Performance.** The page is a lazily loaded bundle. It fetches `ask/registry.json` once and only the evidence files an answer needs.
 
 ---
 

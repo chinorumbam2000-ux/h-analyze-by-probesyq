@@ -26,6 +26,7 @@ function Explore({ onGo }: { onGo: (slug: string, f: ActiveFilter | null) => voi
     { text: "Filter ED Flow to ESI 2 stays and see which views follow the filter", slug: "ed-flow", filter: { dimension: "acuity", value: "ESI_2" } },
     { text: "See which stage holds most of the measurable ED and lab time", slug: "bottlenecks", filter: null },
     { text: "Check what was excluded from each measure, and why", slug: "data-quality", filter: null },
+    { text: "Ask H-Analyze a question in plain English, with evidence for every number", slug: "ask", filter: null },
   ];
   return (
     <section className="card card-wide explore" aria-labelledby="explore-h" data-testid="explore">
@@ -55,13 +56,15 @@ function Explore({ onGo }: { onGo: (slug: string, f: ActiveFilter | null) => voi
 export interface PageProps {
   def: PageDef;
   filter: ActiveFilter | null;
+  /** Visual to scroll to and highlight (deep link from Ask H-Analyze). */
+  focus?: string | null;
   manifest: Manifest;
   registry: Registry;
   onFilter: (f: ActiveFilter | null) => void;
   onGo: (slug: string, f: ActiveFilter | null) => void;
 }
 
-export default function Page({ def, filter, manifest, registry, onFilter, onGo }: PageProps) {
+export default function Page({ def, filter, focus = null, manifest, registry, onFilter, onGo }: PageProps) {
   const page = useLoad((p) => p.page(def.product), def.product);
   const doc = page.status === "ready" ? page.data : null;
   const path = doc ? slicePath(doc, filter) : null;
@@ -72,6 +75,20 @@ export default function Page({ def, filter, manifest, registry, onFilter, onGo }
   useEffect(() => {
     document.title = `${def.nav} · H-Analyze by ProbeSyQ`;
   }, [def]);
+
+  // Deep link from Ask H-Analyze: scroll to the visual, focus it and highlight it briefly.
+  const ready = page.status === "ready";
+  useEffect(() => {
+    if (!ready || !focus) return;
+    const el = document.querySelector<HTMLElement>(`[data-visual="${focus}"]`);
+    if (!el) return;
+    el.setAttribute("tabindex", "-1");
+    el.classList.add("card-focus");
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+    const t = window.setTimeout(() => el.classList.remove("card-focus"), 4000);
+    return () => window.clearTimeout(t);
+  }, [ready, focus]);
 
   if (page.status === "error") {
     return (

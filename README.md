@@ -16,16 +16,17 @@ Explore healthcare turnaround-time analytics built from a tested dbt/DuckDB pipe
 - **Laboratory Performance:** STAT vs routine, care units, tests, collection hour, distribution and spread.
 - **Workflow Bottlenecks:** where measurable time accumulates. Stage means add up; medians do not.
 - **Data Quality & Pipeline:** lineage, source reconciliation, exclusion accounting and the three real data-quality findings.
+- **Ask H-Analyze:** plain-English questions such as *"Which lab priority has longer turnaround time?"*, answered from the same governed results, with the evidence behind every number: metric, n, data quality, source query and tier.
 
 [![H-Analyze Executive Overview](docs/screenshots/executive-overview.png)](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/)
 
-More screenshots: [ED Flow, filtered to ESI 2](docs/screenshots/ed-flow-filtered.png) · [Laboratory Performance](docs/screenshots/laboratory-performance.png) · [Workflow Bottlenecks](docs/screenshots/workflow-bottlenecks.png) · [Data Quality & Pipeline](docs/screenshots/data-quality-pipeline.png) · [phone](docs/screenshots/mobile-overview.png).
+More screenshots: [ED Flow, filtered to ESI 2](docs/screenshots/ed-flow-filtered.png) · [Laboratory Performance](docs/screenshots/laboratory-performance.png) · [Workflow Bottlenecks](docs/screenshots/workflow-bottlenecks.png) · [Data Quality & Pipeline](docs/screenshots/data-quality-pipeline.png) · [phone](docs/screenshots/mobile-overview.png) · [Ask H-Analyze](docs/screenshots/07-ask-h-analyze.png).
 
 The tier is shown on every page: **Open MIMIC demo · Illustrative sample**. It is an interactive analytical dashboard: a static recruiter demo backed by reproducible governed analytics. It is not a clinical system and gives no clinical advice. Its technical-proof panel lists the build's own test and pipeline counts.
 
 H-Analyze transforms healthcare operational data through tested analytical models and governed metrics into interactive dashboards and evidence-grounded decision support. The flagship use case is **turnaround-time (TAT) analytics** for emergency department and laboratory workflows, built on real de-identified clinical data from MIMIC.
 
-> **Current phase: 5, public recruiter dashboard.** Built and passing:
+> **Current phase: 6, Ask H-Analyze.** Built and passing:
 >
 > - the data pipeline and event model;
 > - one TAT interval engine, with 9 definitions;
@@ -33,9 +34,8 @@ H-Analyze transforms healthcare operational data through tested analytical model
 > - a governed metric registry and a controlled query engine (no SQL accepted);
 > - **complementary disclosure control** with an exact audit ([ADR-008](docs/adr/ADR-008-public-disclosure-control.md));
 > - five dashboard data products with pre-computed, audited filter slices;
-> - the **React dashboard**, rebuilt from source and deployed by CI to GitHub Pages ([ADR-009](docs/adr/ADR-009-static-dashboard-delivery.md)).
->
-> The evidence-grounded AI assistant ("Ask H-Analyze") is Phase 6 and is not built yet.
+> - the **React dashboard**, rebuilt from source and deployed by CI to GitHub Pages ([ADR-009](docs/adr/ADR-009-static-dashboard-delivery.md));
+> - **Ask H-Analyze**, grounded natural-language analytics: questions map to registered intents over the published, disclosure-protected results, and every number is an evidence object. No LLM, no text-to-SQL, no server ([ADR-010](docs/adr/ADR-010-ask-h-analyze.md), [docs/ask-h-analyze.md](docs/ask-h-analyze.md)).
 
 ## What the model does
 
@@ -47,6 +47,7 @@ open MIMIC demo files ──► checksum-verified download ──► DuckDB raw 
    ──► ops marts (reconciliation funnel, DQ flags, pipeline status) ──► tests + docs
    ──► governed metric registry ──► controlled query engine ──► data products
    ──► disclosure-audited public snapshot ──► React dashboard (GitHub Pages)
+                                          └──► Ask H-Analyze: question → registered intent → evidence objects
 ```
 
 - **Reproducible from source.** One command downloads the open demos from PhysioNet, checks them against pinned SHA-256 values, rebuilds DuckDB from scratch and runs every model and test.
@@ -58,13 +59,14 @@ open MIMIC demo files ──► checksum-verified download ──► DuckDB raw 
   MIMIC has no triage, verification or interface times, and the project says so ([ADR-003](docs/adr/ADR-003-supported-workflow-stages.md)). Because MIMIC shifts dates per patient, calendar trends are blocked by a test ([ADR-002](docs/adr/ADR-002-time-and-calendar-semantics.md)).
 - **One definition drives every number.** All durations in all facts come from one interval engine configured by seeds ([ADR-006](docs/adr/ADR-006-analytical-model.md)). Medians and P90s are always computed at query time from detail rows; tests forbid storing them.
 - **Governed results only.** Every metric, dimension, target and disclosure rule is declared once in [`analytics/metrics/`](analytics/metrics/) ([ADR-007](docs/adr/ADR-007-semantic-metrics-layer.md)). The query engine compiles parameterized DuckDB SQL from that registry, rejects calendar requests (dates are shifted), invalid metric/dimension pairs and unknown values, and returns each number with its n, definition, target status, quality context, tier label and limitations. Callers cannot send SQL.
+- **Questions without free SQL.** Ask H-Analyze maps each question to one of the registered intents in [`analytics/ask/`](analytics/ask/). Each intent is validated against the metric registry and bound to one published dashboard visual. It handles synonyms, modest typos, follow-ups and ambiguity. It declines calendar, clinical, patient-level and SQL requests, and never reveals, ranks or approximates a withheld group. Answers state only published evidence displays, and the public-safety scan checks every evidence object against a shown cell.
 - **No silent data loss.** Bad rows are kept and flagged with controlled reason codes. Every workflow is accounted for: population = eligible + excluded by reason, and a test enforces it.
 - **Configuration, not hard-coding.** Version-controlled seeds hold:
   - TAT definitions, populations and the source-to-canonical event map;
   - workflow pathways and stages, and demo targets;
   - reason codes, scope rules and dimension domains.
 - **Small groups stay private.** Public cells counting 1–10 records are withheld. Further cells are withheld until no withheld count can be recovered from totals, other views or filtered slices, and an exact linear-algebra audit proves it ([ADR-008](docs/adr/ADR-008-public-disclosure-control.md)). An independent scan of the built site rejects identifiers, timestamps, clinical values and small cells.
-- **Tested.** dbt models, seeds, generic, singular and unit tests run on every build. Pytest covers the pipeline, the analytics layer and the disclosure audit end to end, on synthetic fixtures with exact expected values and on the demo. The dashboard has unit, data-consistency and browser tests at four viewports. CI runs on Linux and Windows with no secrets. The live site's technical-proof panel shows the counts from the build that produced it.
+- **Tested.** dbt models, seeds, generic, singular and unit tests run on every build. Pytest covers the pipeline, the analytics layer and the disclosure audit end to end, on synthetic fixtures with exact expected values and on the demo. The dashboard has unit, data-consistency and browser tests at four viewports; Ask H-Analyze has a golden set of 91 questions (intent and evidence pinned, never prose) checked on every build. CI runs on Linux and Windows with no secrets. The live site's technical-proof panel shows the counts from the build that produced it.
 
 Demo result (illustrative, 100-patient open demo):
 
@@ -107,6 +109,7 @@ uv run pytest                   # Python + end-to-end fixture tests (+ demo chec
 | `uv run h-analyze product executive_overview` | Compute one dashboard data product |
 | `uv run h-analyze export-dashboard` | Write the public static snapshot to `generated/dashboard/` (aggregates only, primary + complementary suppression, audited; gitignored, never committed) |
 | `uv run h-analyze scan-public <dir>` | Independent public-safety scan of a snapshot or the built site |
+| `uv run h-analyze ask validate \| list` | Validate the Ask H-Analyze intent registry, lexicon and golden questions against the metric registry; list the intents |
 
 **Dashboard (optional, Node 22+):**
 
@@ -134,8 +137,9 @@ Python 3.13 · uv 0.13 · dbt-core 1.12.8 · dbt-duckdb 1.12.0 · DuckDB 2.0.1 �
 | [docs/metrics.md](docs/metrics.md) | Governed metric catalogue (generated from the registry): calculations, sources, dimensions, exclusions, limitations, targets |
 | [docs/analytical-api-contract.md](docs/analytical-api-contract.md) | Request, result, errors, disclosure and tier semantics of the governed query layer |
 | [docs/dashboard-requirements.md](docs/dashboard-requirements.md) | Dashboard spec: pages, visual forms, chart-to-question matrix, colour system, cross-filtering, static recruiter strategy |
+| [docs/ask-h-analyze.md](docs/ask-h-analyze.md) | Ask H-Analyze: supported questions, architecture, evidence grounding, disclosure safety, declines, why no free SQL, future LLM option |
 | [docs/data-policy.md](docs/data-policy.md) | Open vs credentialed data handling, disclosure control, AI data rule |
-| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-009 |
+| [docs/adr/](docs/adr/) | Architecture decisions ADR-001 to ADR-010 |
 | [docs/dataset-selection.md](docs/dataset-selection.md) | Phase 1 dataset evaluation (v1.1) |
 | [docs/master-blueprint.md](docs/master-blueprint.md) | Product blueprint (amended by the ADRs) |
 
@@ -153,8 +157,8 @@ Credentialed MIMIC data, when used in later phases, stays on the builder's machi
 2. ~~Repository and analytics foundation~~
 3. ~~Analytical model: dimensions, ED/lab facts, admission linkage, care units, stage durations, targets~~
 4. ~~Governed analytics layer: metric registry, controlled query engine, API contract, dashboard data products, public snapshot~~
-5. ~~**Public recruiter dashboard**: complementary disclosure control, React dashboard, GitHub Pages~~ ← *you are here*
-6. Ask H-Analyze: evidence-grounded natural-language analytics over governed metrics
+5. ~~Public recruiter dashboard: complementary disclosure control, React dashboard, GitHub Pages~~
+6. ~~**Ask H-Analyze**: grounded natural-language analytics over the governed, published results~~ ← *you are here*
 7. Live analytics provider and hardening of the public demo
 8. Generalization: second dataset, uploads
 

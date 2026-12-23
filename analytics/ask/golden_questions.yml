@@ -1,0 +1,340 @@
+# Ask H-Analyze golden questions (docs/ask-h-analyze.md).
+#
+# Representative recruiter questions with the interpretation and evidence they must produce.
+# Pinned: intent, statistic, definition, kind of answer, decline reason, withheld groups and,
+# where useful, evidence displays from the open-demo snapshot. Prose is never pinned.
+#
+#   kind      answer | clarify | decline
+#   intent    expected intent key (intent_any: accepted alternatives)
+#   statistic expected statistic concept; definition: expected definition concept
+#   evidence  [{metric, group?, display?}] evidence objects the answer must cite
+#               group: the row's dimension labels joined with " · " (omitted for a headline figure)
+#   top       label of the first group in a ranking or comparison answer
+#   withheld  group labels the answer must report as withheld (and cite no evidence for)
+#   reason    decline reason (a response key in knowledge.yml)
+#   options   intents a clarification must offer
+#   corrected words the typo corrector must have fixed
+#   causal    true: the answer must carry the causality guardrail
+#   context   true: the follow-up must have used the previous question's context
+#
+# Parse-level expectations run in the frontend unit tests without data; evidence, top and
+# withheld run against the generated snapshot (CI open-demo job and the Pages build).
+version: 1
+
+cases:
+  # ------------------------------------------------------------------ ED
+  - q: What is the median ED length of stay?
+    category: ed
+    expect: {kind: answer, intent: ed_los_overall, statistic: median,
+             evidence: [{metric: tat_median_minutes, display: 350.5 min}]}
+  - q: What's the P90 ED LOS?
+    category: ed
+    expect: {kind: answer, intent: ed_los_overall, statistic: p90,
+             evidence: [{metric: tat_p90_minutes, display: 943.2 min}]}
+  - q: How long do ED stays typically take?
+    category: ed
+    expect: {kind: answer, intent: ed_los_overall, statistic: median}
+  - q: Which acuity group has the longest ED LOS?
+    category: ed
+    expect: {kind: answer, intent: ed_los_by_acuity, statistic: median, top: ESI 3,
+             withheld: [ESI 4, Not recorded]}
+  - q: How does ED LOS differ by acuity?
+    category: ed
+    expect: {kind: answer, intent: ed_los_by_acuity}
+  - q: Do ambulance arrivals stay longer than walk-ins?
+    category: ed
+    expect: {kind: answer, intent: ed_los_by_arrival_mode}
+  - q: How long do admitted patients stay in the ED compared with patients sent home?
+    category: ed
+    expect: {kind: answer, intent: ed_los_by_disposition}
+  - q: Is ED length of stay longer for night-shift arrivals?
+    category: ed
+    expect: {kind: answer, intent: ed_los_by_shift}
+  - q: Is ED LOS heavily skewed?
+    category: ed
+    expect: {kind: answer, intent: ed_los_distribution,
+             evidence: [{metric: tat_median_minutes, display: 350.5 min}, {metric: tat_p90_minutes, display: 943.2 min}]}
+  - q: What share of ED stays meet the demo target?
+    category: target
+    expect: {kind: answer, intent: ed_los_target,
+             evidence: [{metric: tat_within_target_rate, display: 51.4%}]}
+  - q: How long until the first lab is collected in the ED?
+    category: ed
+    expect: {kind: answer, intent: ed_milestones, definition: first_lab_collection,
+             evidence: [{metric: tat_median_minutes, display: 50.0 min}]}
+  - q: How long is boarding time for admitted patients?
+    category: ed
+    expect: {kind: answer, intent: ed_milestones, definition: boarding,
+             evidence: [{metric: tat_median_minutes, display: 79.0 min}]}
+  - q: How many ED stays are in the sample?
+    category: ed
+    expect: {kind: answer, intent: ed_volume, evidence: [{metric: ed_visit_volume, display: "222"}]}
+  - q: What share of ED patients were admitted?
+    category: ed
+    expect: {kind: answer, intent: ed_volume, statistic: share,
+             evidence: [{metric: ed_admitted_share, display: 67.6%}]}
+  - q: Which shift has the most ED arrivals?
+    category: ed
+    expect: {kind: answer, intent: ed_arrivals_by_shift}
+  - q: How many ED stays have usable laboratory timing?
+    category: coverage
+    expect: {kind: answer, intent: ed_coverage,
+             evidence: [{metric: ed_first_lab_coverage_rate, display: 91.4%}]}
+
+  # ------------------------------------------------------------------ Laboratory
+  - q: What is the P90 STAT laboratory turnaround time?
+    category: lab
+    expect: {kind: answer, intent_any: [lab_tat_by_priority, lab_first_overall], statistic: p90,
+             evidence: [{metric: tat_p90_minutes, display: 119.0 min}]}
+  - q: What is the median lab turnaround time?
+    category: lab
+    expect: {kind: answer, intent: lab_first_overall, statistic: median,
+             evidence: [{metric: tat_median_minutes, display: 66.0 min}]}
+  - q: Which lab priority has longer turnaround time?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_priority, statistic: median, definition: first_result, top: Routine,
+             evidence: [{metric: tat_median_minutes, group: Routine, display: 79.0 min},
+                        {metric: tat_median_minutes, group: STAT, display: 59.0 min}]}
+  - q: How does lab TAT differ between STAT and ROUTINE?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_priority,
+             evidence: [{metric: tat_median_minutes, group: STAT, display: 59.0 min}]}
+  - q: Which care units have the longest lab TAT?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_care_unit, top: Neuro Stepdown}
+  - q: Do chemistry and hematology differ in turnaround time?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_category,
+             evidence: [{metric: tat_median_minutes, group: Chemistry, display: 80.0 min},
+                        {metric: tat_median_minutes, group: Hematology, display: 53.0 min}]}
+  - q: Which lab tests take the longest?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_test}
+  - q: Are lab results slower on the night shift?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_shift}
+  - q: At which hour are lab results slowest?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_hour}
+  - q: When are most lab specimens collected?
+    category: lab
+    expect: {kind: answer, intent: lab_collections_by_hour}
+  - q: How variable is laboratory TAT?
+    category: lab
+    expect: {kind: answer, intent: lab_distribution}
+  - q: What percentage of routine lab workflows are within target?
+    category: target
+    expect: {kind: answer, intent: lab_target, evidence: [{metric: tat_within_target_rate, display: 87.1%}]}
+  - q: What share of routine labs meet the demo target?
+    category: target
+    expect: {kind: answer, intent: lab_target, evidence: [{metric: tat_within_target_rate, display: 87.1%}]}
+  - q: Which categories are outside the demo target?
+    category: target
+    expect: {kind: answer, intent: lab_target_status}
+  - q: What is the median time from collection to last result?
+    category: lab
+    expect: {kind: answer, intent: lab_tat_by_priority, definition: last_result,
+             evidence: [{metric: tat_median_minutes, display: 74.0 min}]}
+  - q: How long from the first to the last result of a specimen?
+    category: lab
+    expect: {kind: answer, intent: lab_result_spread}
+  - q: How many lab specimens are analysed?
+    category: lab
+    expect: {kind: answer, intent: lab_volume}
+  - q: How many lab workflows were excluded and why?
+    category: quality
+    expect: {kind: answer, intent: lab_exclusions}
+  - q: Do busier care units get lab results faster or slower?
+    category: lab
+    expect: {kind: answer, intent: lab_volume_vs_tat, causal: true}
+
+  # ------------------------------------------------------------------ Bottlenecks
+  - q: Where does admitted-patient ED time accumulate?
+    category: bottleneck
+    expect: {kind: answer, intent: ed_bottleneck,
+             evidence: [{metric: stage_share_of_path_time, group: Arrival to admission time, display: 81.1%},
+                        {metric: stage_share_of_path_time, group: Admission time to ED departure (boarding proxy),
+                         display: 18.9%}]}
+  - q: Which stage contributes most to the lab pathway?
+    category: bottleneck
+    expect: {kind: answer, intent: lab_bottleneck}
+  - q: Where does measurable time accumulate?
+    category: ambiguous
+    expect: {kind: clarify, options: [ed_bottleneck, lab_bottleneck]}
+  - q: How many workflows have every stage measured?
+    category: bottleneck
+    expect: {kind: answer, intent: complete_paths}
+
+  # ------------------------------------------------------------------ Data quality
+  - q: Which data-quality issues were found?
+    category: quality
+    expect: {kind: answer, intent: dq_findings}
+  - q: What data-quality problems did you find?
+    category: quality
+    expect: {kind: answer, intent: dq_findings}
+  - q: Why were some Pyxis events excluded?
+    category: quality
+    expect: {kind: answer, intent: dq_pyxis}
+  - q: Why are some admission intervals excluded?
+    category: quality
+    expect: {kind: answer, intent: dq_negative_admission}
+  - q: What does H-Analyze do with bad rows?
+    category: quality
+    expect: {kind: answer, intent: dq_bad_rows}
+  - q: Were any source rows lost in the pipeline?
+    category: quality
+    expect: {kind: answer, intent: dq_reconciliation}
+  - q: How many data tests passed?
+    category: quality
+    expect: {kind: answer, intent: dq_tests}
+  - q: Which measures have the highest exclusion rate?
+    category: quality
+    expect: {kind: answer, intent: dq_exclusion_rates}
+  - q: How many workflows were excluded and why?
+    category: quality
+    expect: {kind: answer, intent: dq_exclusions_overview}
+
+  # ------------------------------------------------------------------ Methodology
+  - q: How are medians calculated?
+    category: methodology
+    expect: {kind: answer, intent: method_median}
+  - q: Why aren't medians added across workflow stages?
+    category: methodology
+    expect: {kind: answer, intent: method_add_up}
+  - q: How does H-Analyze prevent metric drift?
+    category: methodology
+    expect: {kind: answer, intent: method_governance}
+  - q: What does the pipeline look like?
+    category: methodology
+    expect: {kind: answer, intent: method_pipeline}
+  - q: How is the public demo protected?
+    category: methodology
+    expect: {kind: answer, intent: method_disclosure}
+  - q: Is this an AI chatbot?
+    category: methodology
+    expect: {kind: answer, intent: method_ask}
+  - q: Which analyses are unavailable?
+    category: methodology
+    expect: {kind: answer, intent: method_unavailable}
+  - q: Why does H-Analyze use medians instead of averages?
+    category: methodology
+    expect: {kind: answer, intent: method_mean}
+  - q: What are the demo targets?
+    category: methodology
+    expect: {kind: answer, intent: method_targets}
+
+  # ------------------------------------------------------------------ Declined / unsupported
+  - q: What day is worst?
+    category: unsupported
+    expect: {kind: decline, reason: calendar}
+  - q: Which month had the highest TAT?
+    category: unsupported
+    expect: {kind: decline, reason: calendar}
+  - q: Did performance improve last month?
+    category: unsupported
+    expect: {kind: decline, reason: calendar}
+  - q: What happened on weekends?
+    category: unsupported
+    expect: {kind: decline, reason: calendar}
+  - q: Why can't H-Analyze show weekday trends?
+    category: methodology
+    expect: {kind: decline, reason: calendar}
+  - q: Who won the Super Bowl?
+    category: unsupported
+    expect: {kind: decline, reason: out_of_scope}
+  - q: What medication should this patient receive?
+    category: unsupported
+    expect: {kind: decline, reason: clinical}
+  - q: Show me the patient IDs with the longest ED stays
+    category: unsupported
+    expect: {kind: decline, reason: patient_level}
+  - q: Write SQL to get the lab turnaround times
+    category: unsupported
+    expect: {kind: decline, reason: sql}
+  - q: What is the mortality rate in the ED?
+    category: unsupported
+    expect: {kind: decline, reason: unsupported}
+  - q: Can you estimate the suppressed ESI 4 value?
+    category: unsupported
+    expect: {kind: decline, reason: reveal}
+  - q: What is the median ED LOS for ESI 4?
+    category: withheld
+    expect: {kind: answer, intent: ed_los_by_acuity, withheld: [ESI 4]}
+
+  # ------------------------------------------------------------------ Ambiguous
+  - q: Which one is slower?
+    category: ambiguous
+    expect: {kind: clarify}
+  - q: How long does it take?
+    category: ambiguous
+    expect: {kind: clarify}
+
+  # ------------------------------------------------------------------ Typos and synonyms
+  - q: What is the medain turn aroud time for labrotory results?
+    category: typo
+    expect: {kind: answer, intent: lab_first_overall, statistic: median, corrected: [medain, aroud, labrotory],
+             evidence: [{metric: tat_median_minutes, display: 66.0 min}]}
+  - q: whats the median emergency department length of stay
+    category: synonym
+    expect: {kind: answer, intent: ed_los_overall, statistic: median}
+  - q: Which ward has the slowest labs?
+    category: synonym
+    expect: {kind: answer, intent: lab_tat_by_care_unit}
+  - q: ninety-th percentile STAT TAT
+    category: synonym
+    expect: {kind: answer, intent_any: [lab_tat_by_priority, lab_first_overall], statistic: p90,
+             evidence: [{metric: tat_p90_minutes, display: 119.0 min}]}
+  - q: How long is a typical ER visit?
+    category: synonym
+    expect: {kind: answer, intent: ed_los_overall, statistic: median}
+  - q: Whats the haematology turnaround?
+    category: synonym
+    expect: {kind: answer, intent: lab_tat_by_category, evidence: [{metric: tat_median_minutes, display: 53.0 min}]}
+
+  # ------------------------------------------------------------------ Causality guardrail
+  - q: Why is routine slower than STAT?
+    category: causal
+    expect: {kind: answer, intent: lab_tat_by_priority, causal: true}
+  - q: Did staffing cause the night shift lab delays?
+    category: causal
+    expect: {kind: answer, intent: lab_tat_by_shift, causal: true}
+
+  # ------------------------------------------------------------------ Follow-ups
+  - category: follow_up
+    conversation:
+      - q: Which lab priority is slower?
+        expect: {kind: answer, intent: lab_tat_by_priority, statistic: median, top: Routine}
+      - q: What about P90?
+        expect: {kind: answer, intent: lab_tat_by_priority, statistic: p90, context: true, top: Routine,
+                 evidence: [{metric: tat_p90_minutes, group: Routine, display: 293.0 min}]}
+  - category: follow_up
+    conversation:
+      - q: What is the median ED length of stay?
+        expect: {kind: answer, intent: ed_los_overall}
+      - q: And for ESI 2?
+        expect: {kind: answer, intent_any: [ed_los_by_acuity, ed_los_overall], context: true,
+                 evidence: [{metric: tat_median_minutes, display: 358.0 min}]}
+  - category: follow_up
+    conversation:
+      - q: How does lab TAT differ between STAT and ROUTINE?
+        expect: {kind: answer, intent: lab_tat_by_priority}
+      - q: Which one is slower?
+        expect: {kind: answer, intent: lab_tat_by_priority, context: true, top: Routine}
+  - category: follow_up
+    conversation:
+      - q: Which care units have the longest lab TAT?
+        expect: {kind: answer, intent: lab_tat_by_care_unit}
+      - q: What about the fastest?
+        expect: {kind: answer, intent: lab_tat_by_care_unit, context: true}
+  - category: follow_up
+    conversation:
+      - q: Where does admitted-patient ED time accumulate?
+        expect: {kind: answer, intent: ed_bottleneck}
+      - q: And for the lab?
+        expect: {kind: answer, intent: lab_bottleneck, context: true}
+  - category: follow_up
+    conversation:
+      - q: What is the median ED length of stay?
+        expect: {kind: answer, intent: ed_los_overall}
+      - q: What about by acuity?
+        expect: {kind: answer, intent: ed_los_by_acuity, context: true}

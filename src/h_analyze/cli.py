@@ -227,7 +227,12 @@ def cmd_metrics(ns: argparse.Namespace) -> int:
         stale = docgen.stale_docs(reg)
         for path in stale:
             print(f"STALE generated doc section: {path.name} (run `h-analyze metrics docs`)")
-        rc = 1 if stale else 0
+        from h_analyze.analytics.ask import ask_problems, load_ask, load_golden
+
+        ask_issues = ask_problems(load_ask(), reg, load_golden())
+        for prob in ask_issues:
+            print(f"FAIL ask: {prob}")
+        rc = 1 if stale or ask_issues else 0
         db = warehouse_path(ns.target)
         if not db.exists():
             print(f"Warehouse checks skipped: no {ns.target} warehouse (run `h-analyze build`).")
@@ -256,6 +261,32 @@ def cmd_metrics(ns: argparse.Namespace) -> int:
     else:
         print("Generated doc sections up to date.")
     return 0
+
+
+def cmd_ask(ns: argparse.Namespace) -> int:
+    """Ask H-Analyze intent registry (analytics/ask/): validate against the governed layer, or list."""
+    from h_analyze.analytics.ask import ask_problems, load_ask, load_golden
+    from h_analyze.analytics.registry import load_registry
+
+    reg = load_registry()
+    ask = load_ask()
+    golden = load_golden()
+    if ns.action == "list":
+        classes = ask["classes"]
+        for intent in ask["intents"]:
+            src = intent.get("source") or {}
+            where = f"{src['product']}/{src['visual']}" if src else "documentation"
+            print(f"  {intent['key']:<28} {classes.get(intent['class'], intent['class']):<26} {where}")
+        print(f"{len(ask['intents'])} intents, {len(golden)} golden question cases")
+        return 0
+    problems = ask_problems(ask, reg, golden)
+    for p in problems:
+        print(f"FAIL ask: {p}")
+    if not problems:
+        n_analytic = sum(1 for i in ask["intents"] if i.get("template") != "knowledge")
+        print(f"Ask registry OK: {len(ask['intents'])} intents ({n_analytic} bound to published visuals), "
+              f"{len(ask['lexicon']['concepts'])} concepts, {len(golden)} golden question cases.")
+    return 1 if problems else 0
 
 
 def _parse_filter(text: str) -> tuple[str, list[str]]:
@@ -515,6 +546,10 @@ def build_parser() -> argparse.ArgumentParser:
     mt.add_argument("--json", action="store_true", help="list as JSON")
     mt.add_argument("--check", action="store_true", help="docs: fail if generated sections are stale")
     mt.set_defaults(func=cmd_metrics)
+
+    ak = sub.add_parser("ask", help="Ask H-Analyze intent registry: validate | list")
+    ak.add_argument("action", choices=["validate", "list"])
+    ak.set_defaults(func=cmd_ask)
 
     q = sub.add_parser("query", help="run one governed metric request (no SQL accepted)")
     q.add_argument("--target", choices=targets, default="demo")

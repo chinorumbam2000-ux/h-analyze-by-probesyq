@@ -36,8 +36,8 @@ test("every page loads with tier, navigation and charts, without console errors"
     if (p.slug !== "data-quality") await expect(page.getByTestId("echart").first()).toBeVisible();
     await expect(page.locator("[data-testid=echart] svg").first()).toBeVisible();
   }
-  // No functional assistant: only a "coming next" marker, not a link.
-  await expect(page.getByRole("link", { name: /Ask H-Analyze/ })).toHaveCount(0);
+  // Ask H-Analyze is a real navigation link (Phase 6); its behaviour is tested in ask.spec.ts.
+  await expect(page.getByRole("navigation", { name: "Dashboard pages" }).getByRole("link", { name: "Ask H-Analyze" })).toHaveAttribute("href", "#/ask");
   expect(errors).toEqual([]);
 });
 

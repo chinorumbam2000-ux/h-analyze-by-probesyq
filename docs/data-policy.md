@@ -13,7 +13,7 @@ Decision record: [ADR-004](adr/ADR-004-data-handling-and-public-demo-policy.md).
 | In Git | No (re-acquired every build) | Yes | **Never** |
 | In CI | Yes (downloaded in the `open-demo` job) | Yes | **Never** |
 | Public hosting | The derived demo warehouse and dashboard (later), with ODbL notice | n/a | **Never at row level.** Disclosure-controlled aggregates only |
-| Sent to an LLM | Approved demo aggregates only (Phase 6) | n/a | **Never as rows.** Aggregates only after a new ADR (see below) |
+| Sent to an LLM | Nothing: Ask H-Analyze (Phase 6) uses no model. A future model may receive only public evidence objects (ADR-010) | n/a | **Never as rows.** Aggregates only after a new ADR (see below) |
 | `data_tier` value | `open_demo` | `synthetic_fixture` | `credentialed_full` (future) |
 
 ## Rules for credentialed data
@@ -52,8 +52,10 @@ Internal developer queries are not suppressed: they show the value with its n an
 PhysioNet's current guidance (2025-09-24) requires zero data retention by third-party LLM services and strongly recommends local LLMs. Therefore:
 
 - **Credentialed MIMIC rows are never sent to any external LLM API.**
-- The future AI layer works only on **approved aggregate query results, governed metrics and safe analytical summaries** returned by metric tools. It has no access to raw tables and does not generate free-form SQL against credentialed data.
-- The public recruiter demo's AI runs on the **open-demo** analytical layer only.
+- **Ask H-Analyze (Phase 6, [ADR-010](adr/ADR-010-ask-h-analyze.md)) sends nothing to any model.** It is a deterministic question layer in the browser. It reads only the published open-demo snapshot: the intent registry and evidence objects that the export takes from the same disclosure-protected results as the dashboard. It has no access to rows, writes no SQL, stores no conversation (memory only, cleared on refresh) and needs no key or server.
+- Ask H-Analyze cannot reveal a withheld cell. A withheld or empty cell yields no evidence object, only its label and public status. Withheld groups are never ranked. The public-safety scan cross-checks every evidence object against a shown published cell.
+- A future AI layer may work only on **approved aggregate query results, governed metrics and safe analytical summaries**, behind a server that holds any key, with its output validated against the intent registry. It has no access to raw tables and does not generate free-form SQL against credentialed data.
+- The public recruiter demo's question layer runs on the **open-demo** analytical layer only.
 - AI on any credentialed-tier output is disabled until an ADR documents a configuration that meets the guidance.
 
 ## Attribution (ODbL §4.3)

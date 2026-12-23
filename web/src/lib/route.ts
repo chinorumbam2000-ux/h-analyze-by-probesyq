@@ -1,4 +1,5 @@
-// Hash routing (GitHub Pages has no server rewrites): #/<page>?<dimension>=<value>
+// Hash routing (GitHub Pages has no server rewrites): #/<page>?<dimension>=<value>[&focus=<visual>]
+// "focus" names a visual to scroll to and highlight (deep links from Ask H-Analyze); it is never a filter.
 import { useEffect, useState } from "react";
 import type { ActiveFilter } from "./filters";
 
@@ -48,34 +49,62 @@ export const PAGES: PageDef[] = [
   },
 ];
 
+/** Ask H-Analyze: not a dashboard product, a question layer over the same published results. */
+export const ASK_PAGE: PageDef = {
+  slug: "ask",
+  product: "",
+  nav: "Ask H-Analyze",
+  heading: "Ask H-Analyze",
+  question:
+    "Ask questions about the governed healthcare metrics in this demonstration. Every numerical answer is grounded in approved analytical results.",
+};
+
+export function pageForProduct(product: string): PageDef | undefined {
+  return PAGES.find((p) => p.product === product);
+}
+
 export interface Route {
   page: PageDef;
   filter: ActiveFilter | null;
+  /** Visual key to scroll to and highlight. */
+  focus: string | null;
 }
+
+const FOCUS = "focus";
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, "");
   const [path, query = ""] = raw.split("?");
-  const page = PAGES.find((p) => p.slug === path) ?? PAGES[0];
+  const page = path === ASK_PAGE.slug ? ASK_PAGE : (PAGES.find((p) => p.slug === path) ?? PAGES[0]);
   const params = new URLSearchParams(query);
-  const first = [...params.entries()][0];
-  return { page, filter: first ? { dimension: first[0], value: first[1] } : null };
+  const first = [...params.entries()].find(([k]) => k !== FOCUS);
+  const focus = params.get(FOCUS);
+  return {
+    page,
+    filter: first ? { dimension: first[0], value: first[1] } : null,
+    focus: focus && /^[a-z0-9_]+$/.test(focus) ? focus : null,
+  };
 }
 
-export function hrefFor(slug: string, filter: ActiveFilter | null = null): string {
-  const q = filter ? `?${new URLSearchParams({ [filter.dimension]: filter.value })}` : "";
-  return `#/${slug}${q}`;
+export function hrefFor(slug: string, filter: ActiveFilter | null = null, focus: string | null = null): string {
+  const params = new URLSearchParams();
+  if (filter) params.set(filter.dimension, filter.value);
+  if (focus) params.set(FOCUS, focus);
+  const q = params.toString();
+  return `#/${slug}${q ? `?${q}` : ""}`;
 }
 
-export function useRoute(): [Route, (slug: string, filter?: ActiveFilter | null) => void] {
+export type Go = (slug: string, filter?: ActiveFilter | null, focus?: string | null) => void;
+
+export function useRoute(): [Route, Go] {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
   useEffect(() => {
     const on = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const go = (slug: string, filter: ActiveFilter | null = null) => {
-    const next = hrefFor(slug, filter);
+  const go: Go = (slug, filter = null, focus = null) => {
+    const next = hrefFor(slug, filter, focus);
     if (window.location.hash !== next) window.location.hash = next;
     else setRoute(parseHash(next));
   };
