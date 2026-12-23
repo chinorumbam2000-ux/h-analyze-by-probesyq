@@ -73,7 +73,7 @@ function boxReady(result: Result): Result {
   };
 }
 
-function stageResult(st: StageContribution, metric: string): Result {
+export function stageResult(st: StageContribution, metric: string): Result {
   const rows: Row[] = st.stages.map((s, i) => ({
     dimensions: { stage: { value: s.metric, label: s.label } },
     values: {
@@ -179,7 +179,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
       dims.map(async (d) => {
         const r = await forDim(d.key, ["tat_median_minutes", "tat_p90_minutes", "workflow_count"], 15);
         return resolve(
-          visual(`by_${d.key}`, r.rows.length > 6 ? "horizontal_bar" : "column", `${metric.label} by ${d.label}`, `How does ${metric.label} differ by ${d.label.toLowerCase()}?`, "Median and P90 for each group, each computed from that group's own records (never from other groups' medians). Click a bar to filter the analysis to that group.", r),
+          visual(`by_${d.key}`, r.rows.length > 6 ? "horizontal_bar" : "column", `${metric.label} by ${d.label.toLowerCase()}`, `How does ${metric.label} differ by ${d.label.toLowerCase()}?`, "Median and P90 for each group, each computed from that group's own records (never from other groups' medians). Click a bar to filter the analysis to that group.", r),
           d.key,
         );
       }),
@@ -192,7 +192,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
           const r = sortByValue(await forDim(d.key, ["tat_median_minutes", "workflow_count"]), "tat_median_minutes", "desc");
           const top = { ...r, rows: r.rows.slice(0, 10), truncated: r.rows.length > 10 };
           return resolve(
-            visual(`rank_${d.key}`, "horizontal_bar", `Longest median: ${d.label}`, `Which ${d.label.toLowerCase()} groups have the longest median ${metric.label}?`, "Groups ranked by median turnaround (highest first). Small groups are marked as unstable; a ranking describes this file, not a cause.", top),
+            visual(`rank_${d.key}`, "horizontal_bar", `${d.label} groups ranked by median ${metric.label}`, `Which ${d.label.toLowerCase()} groups have the longest median ${metric.label}?`, "Groups ranked by median turnaround (highest first). Small groups are marked as unstable; a ranking describes this file, not a cause.", top),
             d.key,
           );
         }),
@@ -200,7 +200,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
       groupCards.push({ id: "ranking", views: rv, labels: rankDims.map((d) => d.label), clickToFilter: true });
     }
   }
-  sections.push({ id: "groups", label: "Turnaround by group", cards: groupCards });
+  sections.push({ id: "groups", label: "Performance drivers", cards: groupCards });
 
   // ---- distribution and variability
   const distCards: DashCard[] = [];
@@ -215,12 +215,12 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
     const bv = await Promise.all(
       boxDims.map(async (d) => {
         const r = boxReady(await forDim(d.key, BOX_STATS));
-        return resolve(visual(`box_${d.key}`, "box_plot", `Variability by ${d.label}`, `How variable is ${metric.label} within each ${d.label.toLowerCase()} group?`, "Box: P25 to P75 with the median; whiskers: P10 to P90, all from each group's records. Groups with fewer than 30 records have no whiskers.", r), d.key);
+        return resolve(visual(`box_${d.key}`, "box_plot", `Variation in ${metric.label} across ${d.label.toLowerCase()} groups`, `How variable is ${metric.label} within each ${d.label.toLowerCase()} group?`, "Box: P25 to P75 with the median; whiskers: P10 to P90, all from each group's records. Groups with fewer than 30 records have no whiskers.", r), d.key);
       }),
     );
     distCards.push({ id: "variability", views: bv, labels: boxDims.map((d) => d.label), clickToFilter: false });
   }
-  sections.push({ id: "distribution", label: "Distribution and variability", cards: distCards });
+  const distribution = { id: "distribution", label: "Distribution and variation", cards: distCards };
 
   // ---- workflow stages (bottlenecks)
   if (stages && stages.stages.length >= 2 && stages.completePaths > 0) {
@@ -228,7 +228,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
     const stageCards: DashCard[] = [
       {
         id: "stages",
-        views: [resolve(visual("stages", "stage_bar", "Where time accumulates", "Which workflow stage takes the largest share of measured time?", `Time-weighted share of each consecutive stage over ${fmtCount(stages.completePaths)} complete paths. This shows where time is spent, not why.`, sr, stages.completePaths < MIN_PATHS_FOR_BOTTLENECK ? `Fewer than ${MIN_PATHS_FOR_BOTTLENECK} complete paths: no stage is named as the largest.` : null), null)],
+        views: [resolve(visual("stages", "stage_bar", "Where workflow time accumulates", "Which workflow stage takes the largest share of measured time?", `Time-weighted share of each consecutive stage over ${fmtCount(stages.completePaths)} complete paths. This shows where time is spent, not why.`, sr, stages.completePaths < MIN_PATHS_FOR_BOTTLENECK ? `Fewer than ${MIN_PATHS_FOR_BOTTLENECK} complete paths: no stage is named as the largest.` : null), null)],
         clickToFilter: false,
       },
       {
@@ -237,8 +237,9 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
         clickToFilter: false,
       },
     ];
-    sections.push({ id: "stages", label: "Workflow stages", cards: stageCards });
+    sections.push({ id: "stages", label: "Workflow performance", cards: stageCards });
   }
+  sections.push(distribution);
 
   // ---- patterns: volume vs TAT, target status, time of day, calendar
   const patternCards: DashCard[] = [];
@@ -248,7 +249,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
     patternCards.push({ id: "scatter", views: [resolve(visual("scatter", "scatter", `Volume and ${metric.label} by ${scatterDim.label}`, `Do busier ${scatterDim.label.toLowerCase()} groups have longer turnaround?`, "One point per group: records (log scale) against median turnaround. A pattern here is an association, not a cause.", r), scatterDim.key)], clickToFilter: false });
   }
   if (metric.target !== null && dims.length) {
-    const tv = await Promise.all(dims.map(async (d) => resolve(visual(`target_${d.key}`, "stacked_bar", `Target status by ${d.label}`, `How many records in each ${d.label.toLowerCase()} group are within the user-provided target?`, `Records at or under the user-provided target of ${fmtCount(metric.target!)} min, and over it. The target is yours; it is not a benchmark.`, await a.grid(metric.key, d.key, "target_status", "workflow_count", filter && filter.dimension === d.key ? null : filter)), d.key)));
+    const tv = await Promise.all(dims.map(async (d) => resolve(visual(`target_${d.key}`, "stacked_bar", `${d.label} groups against the user-provided target`, `How many records in each ${d.label.toLowerCase()} group are within the user-provided target?`, `Records at or under the user-provided target of ${fmtCount(metric.target!)} min, and over it. The target is yours; it is not a benchmark.`, await a.grid(metric.key, d.key, "target_status", "workflow_count", filter && filter.dimension === d.key ? null : filter)), d.key)));
     patternCards.push({ id: "target", views: tv, labels: dims.map((d) => d.label), clickToFilter: false });
   }
   const hourVolume = await a.query(metric.key, "hour_of_day", filter, { stats: ["workflow_count"] });
@@ -257,7 +258,7 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
     patternCards.push({
       id: "hour",
       views: [
-        resolve(visual("hour_volume", "column", "Records by hour of day", "When do measured workflows start?", "Records by the hour their first measured event occurred (time of day only; no dates are used).", hourVolume), null),
+        resolve(visual("hour_volume", "column", "Workflow starts by hour of day", "When do measured workflows start?", "Records by the hour their first measured event occurred (time of day only; no dates are used).", hourVolume), null),
         resolve(visual("hour_tat", "column", `Median ${metric.label} by hour of day`, "Does turnaround differ by the hour the workflow started?", "Median per start hour, computed from that hour's records. Hours with few records are marked as unstable.", hourTat), null),
       ],
       labels: ["Volume", "Median TAT"],
@@ -280,12 +281,12 @@ export async function buildDashboard(a: WorkspaceAnalytics, metricKey: string, f
       wide: true,
     });
   }
-  if (patternCards.length) sections.push({ id: "patterns", label: "Patterns", cards: patternCards });
+  if (patternCards.length) sections.push({ id: "patterns", label: "Volume, target and time patterns", cards: patternCards });
 
   // ---- detail table
   if (dims.length) {
     const dv = await Promise.all(dims.map(async (d) => resolve(visual(`detail_${d.key}`, "table", `Detail by ${d.label}`, `What are the full statistics for each ${d.label.toLowerCase()} group?`, "Records, median, mean, P90, minimum and maximum, each computed from the group's own records.", await forDim(d.key, DETAIL_STATS, 50)), d.key)));
-    sections.push({ id: "detail", label: "Detail", cards: [{ id: "detail", views: dv, labels: dims.map((d) => d.label), clickToFilter: false, wide: true }] });
+    sections.push({ id: "detail", label: "Detail tables", cards: [{ id: "detail", views: dv, labels: dims.map((d) => d.label), clickToFilter: false, wide: true }] });
   }
   return { metric, filter, kpis, sections, totals, stages };
 }

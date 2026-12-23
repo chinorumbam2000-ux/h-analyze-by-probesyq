@@ -10,6 +10,9 @@ import { parseQuestion } from "./parse";
 import type { AskContext, Interpretation } from "./resolve";
 import { interpret } from "./resolve";
 import type { AskRegistry, EvidenceBundle, Intent, VisualRef } from "./types";
+import { interpretIntent } from "../interpret/ask";
+import { normalize } from "./normalize";
+import { publicInterpretAnswer } from "./interpretPublic";
 
 export const MAX_QUESTION_LENGTH = 300;
 
@@ -34,6 +37,8 @@ export class AskEngine {
   private lex: CompiledLexicon | null = null;
   private loading: Promise<void> | null = null;
   private context: AskContext | null = null;
+  /** The chart of the last answer that pointed to one ("What does this chart mean?"). */
+  private lastChart: { product: string; visual: string } | null = null;
 
   constructor(private readonly provider: DashboardDataProvider) {}
 
@@ -83,17 +88,27 @@ export class AskEngine {
   async ask(question: string): Promise<Answer> {
     await this.ready();
     const text = question.trim().slice(0, MAX_QUESTION_LENGTH);
+    // Interpretation intents use the deterministic interpretation engine (ADR-012).
+    const ii = interpretIntent(normalize(text));
+    if (ii) {
+      const a = await publicInterpretAnswer(this.provider, this.data!.manifest, text, ii, this.lastChart);
+      if (a.dashboard) this.lastChart = { product: a.dashboard.product, visual: a.dashboard.visual };
+      return a;
+    }
     const interp = this.interpret(text);
     await this.load(neededRefs(interp, this.data!.ask));
     const answer = compose(text, interp, this.data!);
     // Analytical answers set the context; declines, clarifications and methodology answers keep
     // the previous one so "what about P90?" still refers to the last analytical question.
     if (answer.context) this.context = answer.context;
+    const chart = answer.dashboard ?? answer.chart;
+    if (chart) this.lastChart = { product: chart.product, visual: chart.visual };
     return answer;
   }
 
   /** Forget the conversation context (the "Clear conversation" control). */
   clear(): void {
     this.context = null;
+    this.lastChart = null;
   }
 }

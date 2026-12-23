@@ -27,7 +27,7 @@ dbt does not run in the browser.
    - Optionally enter user-provided targets.
    - The mapping can be downloaded and imported again.
 3. **Quality.** Review every source row as ready, flagged or excluded, with reason counts, a reconciliation line and the measures that can be calculated.
-4. **Analysis (My Analysis).** Use the generated dashboard (4–6 KPIs and charts chosen by workflow, measures and mapped categories), a measure selector and a filter. *Ask H-Analyze about this analysis* opens the "My data" conversation.
+4. **Analysis (My Analysis).** Read the **Executive Summary** (3–5 findings selected by documented rules, with a print-friendly view), then use the generated dashboard (4–6 KPIs and charts chosen by workflow, measures and mapped categories), a measure selector and a filter. *Ask H-Analyze about this analysis* opens the "My data" conversation.
 
 Mapping and Quality can be revisited without losing the file. **Clear workspace** returns to the start.
 
@@ -37,7 +37,7 @@ Mapping and Quality can be revisited without losing the file. **Clear workspace*
 |---|---|---|
 | CSV (`.csv`, also `.txt`/`.tsv` text) | UTF-8, header row, delimiter detected | 150 MB |
 | XLSX (`.xlsx`, `.xlsm`) | Worksheet selector; dates converted to ISO text; password-protected workbooks refused | 25 MB |
-| Parquet | Flat columns only (no nested types) | 150 MB |
+| Parquet | Flat columns only (no nested types). Decoded in JavaScript (hyparquet, in a module worker) and registered with the engine as text, like CSV: DuckDB-Wasm's Parquet extension is not bundled and extension loading is off | 150 MB |
 
 | Other limits | Value |
 |---|---|
@@ -140,6 +140,26 @@ Each measure has its eligible population, flagged count, exclusions, allowed dim
 
 ## Dashboard
 
+My Analysis is laid out for an operational review:
+1. **Executive Summary**: scope, data reliability and 3–5 findings, each with one decision consideration.
+2. **KPIs**.
+3. **Performance drivers**.
+4. **Workflow performance**.
+5. **Distribution and variation**.
+6. **Volume, target and time patterns**.
+7. **Data quality**: board-readable issue labels, with the technical codes in a collapsed list.
+8. **Detail tables** and **About these figures**, both collapsed.
+
+The findings are selected in a fixed order, not by how striking they are:
+- headline;
+- largest group difference of at least 10%;
+- largest stage share with at least 20 complete paths;
+- target;
+- material data-quality issue;
+- long upper tail.
+
+*Print executive summary* opens a print view (save as PDF from the browser) with aggregates only. It contains no rows, identifiers or file name, and shows a period only when the dates were confirmed. Every chart has *Interpret this chart*. Rules and wording: [interpretation.md](interpretation.md).
+
 | Section | Contents |
 |---|---|
 | KPIs (4–6) | Records analysed; median; P90; within user-provided target (only if set); flagged for review; largest share of measured time (only with at least 20 complete paths) |
@@ -149,14 +169,14 @@ Each measure has its eligible population, flagged count, exclusions, allowed dim
 | Patterns | Volume vs median (log scale); target status by group (if a target is set); records and median by hour of day; weekly or monthly trends and a heatmap only if calendar dates are confirmed |
 | Detail | Full statistics by group |
 
-Charts are chosen from the confirmed workflow, the measures, the mapped dimensions, quality and targets, not from column types. Clicking a group filters the analysis, and every filtered figure is recomputed locally.
+Charts are chosen from the confirmed workflow, the measures, the mapped dimensions, quality and targets, not from column types. Clicking a group filters the analysis. Every filtered figure, the Executive Summary and the interpretations are recomputed locally from the same results.
 
 ## Ask H-Analyze ("My data")
 
 On the Ask page, *Public analytics* and *My data* are separate conversations. The "My data" badge reads **Analysis: My uploaded data**.
 
 Each question follows the same path:
-1. The question maps to a controlled intent: lookup, comparison, ranking, bottleneck, quality, method or target.
+1. The question maps to a controlled intent: lookup, comparison, ranking, bottleneck, quality, method, target or interpretation. Interpretation intents ("Interpret this analysis", "What should leadership investigate?") reuse the Executive Summary rules.
 2. The intent uses the workspace metric registry.
 3. An approved template query runs on local DuckDB-Wasm.
 4. The result becomes evidence objects: metric, value, n, filters, quality context, limitations, and source = uploaded workspace.
@@ -235,7 +255,13 @@ Browser limits apply. DuckDB-Wasm runs in a 32-bit WebAssembly memory space of a
   - CSV upload with network interception and storage checks;
   - a refresh that forgets the file;
   - XLSX worksheet selection;
-  - unsupported and non-healthcare files.
+  - unsupported and non-healthcare files;
+  - the Executive Summary, its print view, chart click = filter = summary = Ask, the Data Quality section, and a Parquet upload (`assurance.spec.ts`).
+- **Analytical assurance.** The workspace engine is compared with an independent Python reference on:
+  - hand-derived golden lab and ED files, as CSV, XLSX and Parquet;
+  - 60 seeded randomized datasets with invariants.
+
+  See [assurance.md](assurance.md).
 
 ## Synthetic samples
 

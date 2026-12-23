@@ -9,11 +9,13 @@ import type { Filter } from "./analytics";
 import { WorkspaceAnalytics, workspaceRegistry } from "./analytics";
 import { WorkspaceAskEngine } from "./ask";
 import type { WorkspaceDashboard } from "./dashboard";
+import type { ExecutiveSummary } from "../interpret/summary";
+import { executiveSummary } from "../interpret/summary";
 import { buildDashboard } from "./dashboard";
 import type { SqlEngine } from "./db";
 import { EngineUnavailable, LocalDB } from "./db";
 import type { FileKind, SheetInfo } from "./ingest";
-import { IngestError, SheetReader, detectKind, loadIntoSource, validateSize } from "./ingest";
+import { IngestError, ParquetReader, SheetReader, detectKind, loadIntoSource, validateSize } from "./ingest";
 import type { MappingState } from "./mapping";
 import { blocking, initialMapping, validateMapping } from "./mapping";
 import type { WorkspaceModel } from "./model";
@@ -60,6 +62,8 @@ export interface WorkspaceState {
   metricKey: string | null;
   filter: Filter | null;
   dashboard: WorkspaceDashboard | null;
+  /** Executive Summary of the same measure and filter as the dashboard (ADR-012). */
+  summary: ExecutiveSummary | null;
   dashboardBusy: boolean;
   /** The user chose to map fields although no healthcare field name was recognised. */
   manual: boolean;
@@ -83,6 +87,7 @@ const INITIAL: WorkspaceState = {
   metricKey: null,
   filter: null,
   dashboard: null,
+  summary: null,
   dashboardBusy: false,
   manual: false,
 };
@@ -189,7 +194,14 @@ export class WorkspaceStore {
         await this.loadSheetInto(first.name, gen);
         return;
       }
-      const loaded = await loadIntoSource(db, kind, { bytes: new Uint8Array(buffer) });
+      let loaded;
+      if (kind === "parquet") {
+        const t = await ParquetReader.convert(buffer);
+        if (gen !== this.generation) return;
+        loaded = await loadIntoSource(db, kind, { sheetCsv: t.csv, header: t.header, sheet: null });
+      } else {
+        loaded = await loadIntoSource(db, kind, { bytes: new Uint8Array(buffer) });
+      }
       if (gen !== this.generation) return;
       this.set({ file: { name, kind, size, sheets: null, sheet: null, rows: loaded.rows, columns: loaded.names.length, synthetic } });
       await this.profile(loaded.names, gen);
@@ -272,6 +284,7 @@ export class WorkspaceStore {
       this.analytics?.dispose();
       this.analytics = new WorkspaceAnalytics(this.engine(), model);
       const dashboard = await buildDashboard(this.analytics, model.primary.key, null);
+      const summary = await executiveSummary(this.analytics, model.primary.key, null);
       if (gen !== this.generation) return;
       const info = {
         sourceLabel: file.synthetic ? `synthetic ${WORKFLOWS[file.synthetic].short.toLowerCase()} sample (${file.kind.toUpperCase()})` : `your ${file.kind.toUpperCase()} file${file.sheet ? `, worksheet “${file.sheet}”` : ""}`,
@@ -284,7 +297,7 @@ export class WorkspaceStore {
       if (this.baseRegistry) {
         askBridge.connect({ session: this.ask, registry: workspaceRegistry(this.baseRegistry, model), workflowLabel: WORKFLOWS[model.workflow].label, sourceLabel: info.sourceLabel });
       }
-      this.set({ analysisBuilt: true, metricKey: model.primary.key, filter: null, dashboard, step: "analysis" });
+      this.set({ analysisBuilt: true, metricKey: model.primary.key, filter: null, dashboard, summary, step: "analysis" });
     });
   }
 
@@ -295,7 +308,8 @@ export class WorkspaceStore {
     this.set({ metricKey, filter, dashboardBusy: true, error: null });
     try {
       const dashboard = await buildDashboard(this.analytics, metricKey, filter);
-      if (token === this.dashToken && gen === this.generation) this.set({ dashboard });
+      const summary = await executiveSummary(this.analytics, metricKey, filter);
+      if (token === this.dashToken && gen === this.generation) this.set({ dashboard, summary });
     } catch (e) {
       if (gen === this.generation) this.set({ error: message(e) });
     } finally {

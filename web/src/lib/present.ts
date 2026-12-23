@@ -90,6 +90,27 @@ export function supportMetric(result: Result): MetricMeta | undefined {
   return result.metrics.find((m) => !plotted.has(m.key));
 }
 
+/**
+ * Chart subtitle: statistics and unit, eligible population and target, all read from the
+ * result ("Median and P90, minutes · 9,202 eligible tests · illustrative target 60 min").
+ */
+export function subtitleFor(visual: Pick<Visual, "result" | "series">, unitPlural: string, targetName: string): string | null {
+  const r = resultsOf(visual)[0];
+  if (!r) return null;
+  const plotted = plottedMetrics(r);
+  if (!plotted.length) return null;
+  const names = plotted.map((m) => m.display_name.replace(/ TAT$/, "").replace(/^Share of path time$/, "share of path time"));
+  const stats = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const unit = plotted[0].unit === "minutes" ? ", minutes" : plotted[0].unit === "share" ? ", %" : "";
+  const parts = [`${stats}${unit}`];
+  const el = r.quality_context?.eligible;
+  if (el && el.value !== null && el.status === "ok") parts.push(`${el.display} eligible ${unitPlural}`);
+  const rows = [...r.rows, ...(r.totals ? [r.totals] : [])];
+  const t = rows.map((row) => Object.values(row.target ?? {}).find((x) => x?.threshold !== null && x?.threshold !== undefined)).find((x) => x);
+  if (t) parts.push(`${targetName} ${t.threshold} min`);
+  return parts.join(" · ");
+}
+
 export function unitLabel(unit: string): string {
   switch (unit) {
     case "minutes":

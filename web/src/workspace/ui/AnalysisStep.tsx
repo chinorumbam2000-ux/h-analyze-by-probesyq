@@ -4,12 +4,15 @@ import { useMemo, useState } from "react";
 import { StatusChip } from "../../components/Kpi";
 import VisualCard from "../../components/VisualCard";
 import type { Registry } from "../../data/types";
+import { workspaceContext } from "../../interpret/context";
+import type { InterpretContext } from "../../interpret/engine";
 import { workspaceRegistry } from "../analytics";
 import type { DashCard, KpiTile } from "../dashboard";
 import { fmtCount } from "../format";
 import { WORKFLOWS } from "../semantics";
 import type { WorkspaceState } from "../store";
 import { workspace } from "../store";
+import { ExecutivePrint, ExecutiveSummaryCard, QualitySection } from "./ExecutiveSummary";
 
 function Tile({ k }: { k: KpiTile }) {
   return (
@@ -22,7 +25,7 @@ function Tile({ k }: { k: KpiTile }) {
   );
 }
 
-function Card({ card, registry, s }: { card: DashCard; registry: Registry; s: WorkspaceState }) {
+function Card({ card, registry, s, interpret }: { card: DashCard; registry: Registry; s: WorkspaceState; interpret: InterpretContext | null }) {
   const [index, setIndex] = useState(0);
   const i = Math.min(index, card.views.length - 1);
   const resolved = card.views[i];
@@ -37,6 +40,7 @@ function Card({ card, registry, s }: { card: DashCard; registry: Registry; s: Wo
       activeFilter={s.filter}
       onFilter={(f) => workspace.setFilter(f)}
       wide={card.wide}
+      interpret={interpret}
       alternates={card.views.length > 1 ? { labels: card.labels ?? card.views.map((v) => v.visual.title), index: i, onSelect: setIndex } : undefined}
     />
   );
@@ -52,6 +56,12 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
   const activeDim = dims.find((x) => x.key === (s.filter?.dimension ?? filterDim)) ?? dims[0];
   const q = model.quality;
   const source = s.file?.synthetic ? "Synthetic sample data" : s.file?.name;
+  const [printing, setPrinting] = useState(false);
+  // One interpretation context per dashboard: the KPI row of the same measure and filter.
+  const interpret = useMemo(() => (d ? workspaceContext(d, model) : null), [d, model]);
+  const main = d ? d.sections.filter((sec) => sec.id !== "detail") : [];
+  const detail = d?.sections.find((sec) => sec.id === "detail");
+  const printSource = s.file?.synthetic ? "synthetic sample data" : `an uploaded ${s.file?.kind.toUpperCase() ?? ""} file`;
 
   return (
     <div className="ws-stack" data-testid="ws-analysis">
@@ -133,6 +143,7 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
         </p>
       </div>
 
+      {d && s.summary && <ExecutiveSummaryCard summary={s.summary} dashboard={d} onPrint={() => setPrinting(true)} />}
       {d && (
         <>
           <section aria-label="Headline figures" className="kpi-grid" data-testid="ws-kpis">
@@ -140,14 +151,14 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
               <Tile key={k.key} k={k} />
             ))}
           </section>
-          {d.sections.map((sec) => (
+          {main.map((sec) => (
             <section key={sec.id} aria-labelledby={`ws-sec-${sec.id}`} className="page-section">
               <h2 id={`ws-sec-${sec.id}`} className="section-label">
                 {sec.label}
               </h2>
               <div className="grid-cards">
                 {sec.cards.map((c) => (
-                  <Card key={`${c.id}|${metric.key}`} card={c} registry={registry} s={s} />
+                  <Card key={`${c.id}|${metric.key}`} card={c} registry={registry} s={s} interpret={interpret} />
                 ))}
               </div>
             </section>
@@ -155,23 +166,42 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
         </>
       )}
 
-      <section className="card card-wide" aria-labelledby="ws-method-h">
-        <h2 id="ws-method-h" className="card-question">
-          About these figures
-        </h2>
-        <ul className="ws-list">
-          <li>
-            {metric.label}: {metric.eligibleLabel}. {fmtCount(metric.eligible)} of {fmtCount(metric.population)} records are measured.
-          </li>
-          <li>Medians, P90 and quartiles are computed from each group&apos;s own records, never averaged from other statistics.</li>
-          <li>Values marked † come from fewer records than the display minimum (10 for medians and means, 30 for P90) and are unstable.</li>
-          <li>{metric.target === null ? "No target configured." : `User-provided target: ${fmtCount(metric.target)} min (entered by you; not a benchmark).`}</li>
-          {metric.limitations.map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-          <li>These are descriptive operational figures. They do not show causes and are not clinical advice.</li>
-        </ul>
-      </section>
+      <QualitySection model={model} />
+
+      {detail && (
+        <details className="more-detail" data-testid="ws-detail">
+          <summary>
+            <span className="section-label">{detail.label}</span>
+            <span className="more-detail-list">Records, median, mean, P90, minimum and maximum for every group</span>
+          </summary>
+          <div className="grid-cards">
+            {detail.cards.map((c) => (
+              <Card key={`${c.id}|${metric.key}`} card={c} registry={registry} s={s} interpret={interpret} />
+            ))}
+          </div>
+        </details>
+      )}
+
+      <details className="more-detail" data-testid="ws-method">
+        <summary>
+          <span className="section-label">About these figures</span>
+          <span className="more-detail-list">Definitions, display minimums, target and limitations</span>
+        </summary>
+        <div className="card card-wide">
+          <ul className="ws-list">
+            <li>
+              {metric.label}: {metric.eligibleLabel}. {fmtCount(metric.eligible)} of {fmtCount(metric.population)} records are measured.
+            </li>
+            <li>Medians, P90 and quartiles are computed from each group&apos;s own records, never averaged from other statistics.</li>
+            <li>Values marked † come from fewer records than the display minimum (10 for medians and means, 30 for P90) and are unstable.</li>
+            <li>{metric.target === null ? "No target configured." : `User-provided target: ${fmtCount(metric.target)} min (entered by you; not a benchmark).`}</li>
+            {metric.limitations.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+            <li>These are descriptive operational figures. They do not show causes and are not clinical advice.</li>
+          </ul>
+        </div>
+      </details>
 
       <div className="ws-actions" data-testid="ws-analysis-actions">
         <button type="button" className="btn-primary" onClick={onAsk} data-testid="ws-ask">
@@ -188,6 +218,9 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
         </button>
       </div>
       <p className="hint">Downloads contain aggregates and the column mapping only, never source rows.</p>
+      {printing && d && s.summary && (
+        <ExecutivePrint summary={s.summary} dashboard={d} model={model} registry={registry} source={printSource} onClose={() => setPrinting(false)} />
+      )}
     </div>
   );
 }

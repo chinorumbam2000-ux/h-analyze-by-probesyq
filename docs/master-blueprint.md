@@ -27,6 +27,7 @@
 > | §15 Portfolio value | §15.1 below | Permanent no-login recruiter demo requirement |
 > | §11 AI Analytics (incl. LLM provider), §10 (FastAPI AI endpoints) | [ADR-010](adr/ADR-010-ask-h-analyze.md), [ask-h-analyze.md](ask-h-analyze.md) | Ask H-Analyze is a deterministic, registry-driven semantic question layer in the browser over the published governed results: no LLM, no text-to-SQL, no server, no key. A constrained LLM remains a documented future option behind a server |
 > | §10 (users' own data), §11 | [ADR-011](adr/ADR-011-local-healthcare-data-workspace.md), [workspace.md](workspace.md) | Healthcare Data Workspace: visitors analyse their own laboratory or ED file locally in the browser (DuckDB-Wasm), with semantic mapping, quality accounting, a workspace metric registry and Ask H-Analyze "My data"; no upload, no backend, no external model |
+> | §7 metric layer, §9 visual design, §11, §18 testing | [ADR-012](adr/ADR-012-analytical-assurance-and-interpretation.md), [assurance.md](assurance.md), [interpretation.md](interpretation.md) | Analytical assurance: a versioned statistical contract, an independent reference implementation, golden files and seeded differential tests across both engines, published as a build artifact. Governed executive interpretation: rule-based, evidence-traced statements and a workspace Executive Summary; no language model |
 
 ---
 

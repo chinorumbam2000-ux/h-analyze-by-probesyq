@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Phase 8, Healthcare Data Workspace.** Layers marked *future* are not built yet.
+Status: **Phase 9, analytical assurance and executive interpretation.** Layers marked *future* are not built yet.
 
 ## Two execution modes
 
@@ -15,12 +15,26 @@ dbt does not run in the browser. The workspace page and engine load on demand, a
 
 ```text
 Local workspace mode
-File API (CSV | XLSX → SheetJS worker → CSV text | Parquet) ──► DuckDB-Wasm (Web Worker, :memory:)
+File API (CSV | XLSX → SheetJS worker → CSV text | Parquet → hyparquet worker → text) ──► DuckDB-Wasm (Web Worker, :memory:)
    ──► ws_source (text columns) ──► profile + semantic suggestions ──► user-confirmed mapping
    ──► ws_workflows ─► ws_rows (row exclusions) ─► ws_stage_durations (status per measure)
    ──► ws_quality_flags (flags) ─► ws_turnaround_times (eligible detail) ──► workspace metric registry
    ──► template queries with bound parameters ──► Result objects ──► dashboard cards | Ask "My data" evidence
+   ──► rule-based interpretation (web/src/interpret/) ──► Interpret this chart | Executive Summary | Ask interpretation intents
 ```
+
+## Analytical assurance and interpretation (ADR-012)
+
+```text
+analytics/assurance/statistical-contract.yml   (one definition of every displayed calculation)
+   ├── tests/reference_analytics/oracle.py     independent reference: Python standard library, no SQL, no DuckDB
+   │      ├── vs published engine   (fixture + demo warehouses, 176 governed requests)
+   │      └── vs workspace engine   (golden files as CSV/XLSX/Parquet, 60 seeded datasets, invariants)
+   └── web/src/interpret/                      deterministic interpretation, evidence-traced, no language model
+report.py ──► analytical_assurance.json (Pages build artifact; a failed comparison stops the deploy)
+```
+
+Details: [assurance.md](assurance.md), [interpretation.md](interpretation.md).
 
 ## Published analytics mode
 
@@ -86,7 +100,7 @@ h-analyze-by-probesyq/
 ├── .github/workflows/ci.yml        CI: leak guard, lint, dbt parse/compile, fixture build + tests; open-demo build; frontend
 ├── .github/workflows/pages.yml     after CI on main: rebuild from source, test, export, audit, scan, build, deploy Pages
 ├── docs/
-│   ├── adr/                        ADR-001 … ADR-010
+│   ├── adr/                        ADR-001 … ADR-012
 │   ├── architecture.md · data-policy.md · metrics.md · dashboard-requirements.md · ask-h-analyze.md
 │   ├── analytical-api-contract.md  request / result / error contract of the governed query layer
 │   ├── master-blueprint.md         product blueprint (amended by the ADRs)
@@ -98,6 +112,7 @@ h-analyze-by-probesyq/
 │   └── fixtures/synthetic/         committed synthetic CSVs (source column layout, no real rows)
 ├── analytics/metrics/              governed registry: metrics.yml, dimensions.yml, policy.yml, products.yml
 ├── analytics/ask/                  Ask H-Analyze: lexicon.yml, intents.yml, knowledge.yml, golden_questions.yml
+├── analytics/assurance/            statistical-contract.yml; golden/ hand-derived expectations (ADR-012)
 ├── analytics/dbt/
 │   ├── dbt_project.yml · profiles.yml · packages.yml · package-lock.yml
 │   ├── models/staging/{mimic_ed,mimic_hosp}/
@@ -111,7 +126,8 @@ h-analyze-by-probesyq/
 │   └── analytics/                  registry loader + validator, request contract, query engine, targets,
 │                                   products, evidence, export, disclosure audit, safety scan, doc generation,
 │                                   Ask H-Analyze registry validation and evidence bundles (ask.py)
-├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline, analytics layer
+├── tests/                          pytest: acquisition, manifest, leak guard, percentiles, pipeline, analytics layer;
+│                                   reference_analytics/ independent reference, vectors and assurance report
 ├── web/                            React dashboard: src/ (data provider, charts, pages, ask/ question layer),
 │                                   tests/unit (Vitest),
 │                                   tests/e2e (Playwright); public/data is the copied snapshot (gitignored)
@@ -206,3 +222,4 @@ See [ADR-005](adr/ADR-005-analytics-toolchain.md): Python 3.13, uv, dbt-core 1.1
 | 6 *(done)* | Ask H-Analyze (ADR-010): deterministic, registry-driven natural-language analytics in the browser over the published, disclosure-protected results; evidence for every number; golden questions in CI. No LLM, no text-to-SQL, no server |
 | 7 *(done)* | Recruiter packaging, technical proof, maintenance |
 | 8 *(done)* | Healthcare Data Workspace (ADR-011): visitors' own laboratory or ED files analysed locally with DuckDB-Wasm; semantic mapping, quality accounting, generated dashboard, Ask H-Analyze "My data" |
+| 9 *(done)* | Analytical assurance and executive interpretation (ADR-012): statistical contract, independent reference implementation, golden, format-equivalence and seeded differential tests, `analytical_assurance.json`; data reliability levels; rule-based chart interpretation and Executive Summary |

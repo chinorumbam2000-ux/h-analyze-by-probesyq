@@ -18,6 +18,7 @@ import { columnFor, deriveMetrics, mappedRoles } from "./mapping";
 import type { DatasetProfile } from "./profile";
 import { parseExpr } from "./profile";
 import type { WorkflowKey } from "./semantics";
+import { qualityLabel } from "../interpret/language";
 import { WORKFLOWS, roleOf } from "./semantics";
 
 export const NONE = "__none__";
@@ -97,34 +98,9 @@ export const MIN_PATHS_FOR_BOTTLENECK = 20;
 
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
+/** Board-readable wording of a reason code (the code itself stays available in the detail view). */
 function reasonLabel(code: string, workflow: WorkflowKey, metrics: MetricDef[]): string {
-  const [kind, arg] = code.split(":");
-  const role = arg ? roleOf(workflow, arg)?.label : undefined;
-  const metric = arg ? metrics.find((m) => m.key === arg)?.label : undefined;
-  switch (kind) {
-    case "missing_identifier":
-      return "Missing identifier";
-    case "duplicate_record":
-      return "Duplicate record (exact repeat; first kept)";
-    case "conflicting_duplicate":
-      return "Same workflow key with conflicting values";
-    case "missing":
-      return `Missing timestamp: ${role}`;
-    case "malformed":
-      return `Unreadable timestamp: ${role}`;
-    case "not_applicable":
-      return `Not applicable: no ${role?.toLowerCase()} recorded`;
-    case "negative_duration":
-      return `Negative duration (end before start): ${metric}`;
-    case "zero_duration":
-      return `Zero duration (identical timestamps): ${metric}`;
-    case "extreme_duration":
-      return `Statistical outlier (far above typical, log-scale IQR rule): ${metric}`;
-    case "out_of_sequence":
-      return "Workflow events out of sequence";
-    default:
-      return code;
-  }
+  return qualityLabel(code, { workflow, metrics });
 }
 
 /** Build every session table for a confirmed mapping and summarise quality. */
@@ -276,7 +252,7 @@ export async function buildModel(db: SqlEngine, m: MappingState, profile: Datase
     const limitations = [
       `Measured only where both ${s.label.toLowerCase()} and ${e.label.toLowerCase()} timestamps are recorded and readable, and the end is not before the start.`,
       "Computed from your uploaded file as mapped by you; timestamp meanings are your confirmed mapping.",
-      "Observed differences between groups are associations, not causes.",
+      "Observed differences between groups are associations, not evidence of cause.",
     ];
     if (s.conditional || e.conditional) limitations.push(`Only ${wf.unitPlural} with a ${(s.conditional ? s : e).label.toLowerCase()} timestamp are measured; the others are not applicable.`);
     if (!calendar) limitations.push("Calendar trends are off: the dates were not confirmed as real operational dates.");

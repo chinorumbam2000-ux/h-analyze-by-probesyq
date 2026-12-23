@@ -66,8 +66,10 @@ export function metaFor(stat: StatKey): MetricMeta {
 }
 
 export function cellFor(stat: StatKey, value: number | null, n: number): Cell {
-  if (value === null || n === 0) return { value: null, n, status: "no_data", display: "–" };
   const s = STATS[stat];
+  // Contract (empty_group): a group with no eligible records has every statistic null, but its count is 0.
+  if (n === 0 && s.unit === "count") return { value: 0, n, status: "ok", display: fmtCount(0) };
+  if (value === null || n === 0) return { value: null, n, status: "no_data", display: "–" };
   const text = s.unit === "minutes" ? fmtMinutes(value) : s.unit === "share" ? fmtShare(value) : fmtCount(value);
   if (s.min && n < s.min) return { value, n, status: "below_display_min_n", display: `${text}${UNSTABLE_MARK}` };
   return { value, n, status: "ok", display: text };
@@ -290,6 +292,17 @@ export class WorkspaceAnalytics {
       truncated: false,
       limitations: metric.limitations.map((text) => ({ source: "workspace", text })),
     };
+  }
+
+  /** First and last start date of a measure, only when the dates were confirmed as real calendar dates. */
+  async period(metricKey: string, filter: Filter | null): Promise<{ from: string; to: string } | null> {
+    if (!this.model.calendar) return null;
+    const fw = filter ? ` AND ${dimExpr(filter.dimension)} = ?` : "";
+    const [r] = await this.db.rows(
+      `SELECT strftime(min(start_time), '%Y-%m-%d') AS f, strftime(max(start_time), '%Y-%m-%d') AS t FROM ws_turnaround_times WHERE metric = ?${fw}`,
+      [this.metric(metricKey).key, ...(filter ? [filter.value] : [])],
+    );
+    return r && r.f !== null && r.t !== null ? { from: String(r.f), to: String(r.t) } : null;
   }
 
   /** Stage contribution for the whole file (from the model) or recomputed for a filter. */

@@ -132,7 +132,9 @@ describe("pinned statistics", () => {
     expect(f.rows[0].values.workflow_count.value).toBe(3);
     expect(f.rows[0].values.tat_median_minutes.value).toBe(200);
     const quote = await analytics.query(LOS, null, { dimension: "department", value: "B' OR '1'='1" }, { stats: ["tat_median_minutes"] });
-    expect(quote.rows[0].values.workflow_count).toMatchObject({ n: 0, status: "no_data" });
+    // The quoted value is a parameter: it matches no group. Contract (empty_group): count 0, statistics null.
+    expect(quote.rows[0].values.workflow_count).toMatchObject({ value: 0, n: 0 });
+    expect(quote.rows[0].values.tat_median_minutes).toMatchObject({ value: null, status: "no_data" });
     await expect(analytics.query(LOS, "department; DROP TABLE ws_source", null)).rejects.toThrow();
   });
 

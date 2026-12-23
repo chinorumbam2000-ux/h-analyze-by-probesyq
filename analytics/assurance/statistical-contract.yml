@@ -1,0 +1,267 @@
+# H-Analyze statistical contract (ADR-012)
+#
+# The single, machine-readable definition of every calculation H-Analyze displays, for BOTH
+# analytical pipelines:
+#   published  Python + dbt + DuckDB governed engine (src/h_analyze/analytics/engine.py)
+#   workspace  TypeScript + DuckDB-Wasm Healthcare Data Workspace (web/src/workspace/)
+#
+# The independent reference implementation (tests/reference_analytics/oracle.py) is written
+# from THIS file, not from either engine. Assurance tests compare each engine with it.
+#
+# Changing a definition here is a methodology change: it needs an ADR (or an ADR amendment),
+# a new contract_version, an explicit update of the golden expectations and pinned regression
+# values, and a note in docs/assurance.md describing the impact. See docs/assurance.md.
+
+contract_version: "1.0.0"
+
+standard: >-
+  Every displayed analytical result must be reproducible from the eligible underlying
+  observations and independently verifiable.
+
+precision:
+  internal: >-
+    IEEE-754 double precision throughout. No statistic is rounded before it is displayed and no
+    statistic is computed from another rounded statistic.
+  presentation:
+    minutes: "1 decimal place below 100 min; whole minutes from 100 min; hours and days are presentation only"
+    share: "1 decimal place as a percentage (0.6234 -> 62.3%)"
+    count: "whole number with thousands separators"
+  published_json_rounding: >-
+    The published engine's JSON contract rounds floating-point values to 6 decimal places
+    (engine.to_json_value). This is the largest representation difference allowed between an
+    engine and the reference implementation.
+
+tolerance:
+  # A comparison passes when |engine - reference| <= absolute OR <= relative x |reference|.
+  absolute: 1.0e-6
+  relative: 1.0e-9
+  counts: exact
+
+quantile:
+  method: continuous linear interpolation between order statistics (Hyndman & Fan type 7)
+  definition: >-
+    Sort the n eligible observations ascending as x[0..n-1]. For probability p, the position is
+    h = p x (n - 1). With j = floor(h) and g = h - j, the quantile is
+    x[j] + g x (x[j+1] - x[j]) (x[j] when j = n - 1).
+  engine_equivalent: DuckDB quantile_cont(value, p) (published engine and DuckDB-Wasm workspace)
+  median: the 0.5 quantile under this definition (the mean of the two middle values when n is even)
+  empty_input: null
+  nulls: null observations are not eligible and are never part of n
+  forbidden:
+    - averaging, summing or re-medianing medians or percentiles across groups
+    - nearest-rank, discrete (quantile_disc) or exclusive interpolation conventions
+
+null_handling:
+  observations: >-
+    An observation enters a statistic only when it is eligible: its start and end are present,
+    readable and in order (end >= start). Missing, unreadable and negative durations are excluded
+    with a reason code; they are never imputed or set to zero.
+  empty_group: every statistic of a group with n = 0 is null (displayed as "–"); counts are 0
+  zero_duration: eligible (kept in every statistic) and flagged for review
+  outlier: eligible (kept in every statistic) and flagged for review; never removed
+
+display_rules:
+  min_n_display:
+    median: 10
+    mean: 10
+    p25: 10
+    p75: 10
+    within_target_share: 10
+    p10: 30
+    p90: 30
+  below_min_n:
+    published_public: withheld (the value is not published and cannot be recomputed)
+    workspace: shown with the unstable mark "†" and excluded from interpretation rankings
+
+statistics:
+  - key: count
+    definition: number of rows in the population of the statistic
+    formula: n = |rows|
+    published: [tat_population_volume]
+    workspace: [workflow_count]
+  - key: eligible_count
+    definition: rows whose duration is eligible for the measure
+    formula: n_eligible = |{rows with eligible duration}|
+    published: [tat_eligible_volume]
+    workspace: [workflow_count]
+  - key: excluded_count
+    definition: rows of the population whose duration is not eligible (each has one primary reason)
+    formula: n_excluded = n_population - n_eligible
+    published: [tat_excluded_volume]
+    workspace: [quality.excluded]
+  - key: exclusion_rate
+    definition: excluded share of the population
+    formula: n_excluded / n_population (null when n_population = 0)
+    published: [tat_exclusion_rate]
+    workspace: [quality_context.exclusion_rate]
+  - key: mean
+    definition: arithmetic mean of the eligible durations
+    formula: sum(x) / n
+    published: [tat_mean_minutes]
+    workspace: [tat_mean_minutes]
+  - key: min
+    definition: smallest eligible duration
+    formula: min(x)
+    published: []
+    workspace: [tat_min_minutes]
+  - key: max
+    definition: largest eligible duration
+    formula: max(x)
+    published: []
+    workspace: [tat_max_minutes]
+  - key: median
+    definition: 0.5 quantile of the eligible durations (see quantile)
+    formula: Q(0.5)
+    published: [tat_median_minutes]
+    workspace: [tat_median_minutes]
+  - key: p10
+    formula: Q(0.1)
+    published: [tat_p10_minutes]
+    workspace: [tat_p10_minutes]
+  - key: p25
+    formula: Q(0.25)
+    published: [tat_p25_minutes]
+    workspace: [tat_p25_minutes]
+  - key: p75
+    formula: Q(0.75)
+    published: [tat_p75_minutes]
+    workspace: [tat_p75_minutes]
+  - key: p90
+    formula: Q(0.9)
+    published: [tat_p90_minutes]
+    workspace: [tat_p90_minutes]
+  - key: total
+    definition: sum of the eligible durations (scales with volume; compare means, not totals)
+    formula: sum(x)
+    published: [tat_total_minutes]
+    workspace: []
+  - key: within_target_share
+    definition: share of eligible durations at or under the applicable threshold
+    formula: "|{x : x <= threshold}| / n (rows with no applicable target are not in n)"
+    published: [tat_within_target_rate]
+    workspace: [within_target_share]
+  - key: target_status
+    definition: status of a statistic (the median) against a threshold
+    rules:
+      workspace: "value <= threshold -> within_target; value > threshold -> outside_target"
+      published: >-
+        value <= threshold x amber_pct / 100 -> within_target; value <= threshold ->
+        approaching_target; value > threshold -> outside_target
+    published: [target.status]
+    workspace: [target.status]
+  - key: stage_mean
+    definition: mean duration of one stage over complete paths only
+    formula: sum(stage x over complete paths) / n_complete_paths
+    published: [stage_mean_minutes]
+    workspace: [stage_mean_minutes]
+  - key: stage_total
+    definition: total duration of one stage over complete paths
+    formula: sum(stage x over complete paths)
+    published: [stage_total_minutes]
+    workspace: [stages.total]
+  - key: stage_contribution
+    definition: time-weighted share of one stage in all complete-path time
+    formula: stage_total / sum(all stage totals); shares of a path sum to 1
+    published: [stage_share_of_path_time]
+    workspace: [stage_share_of_path_time]
+    note: >-
+      Means and totals decompose additively across stages; medians do not, so contribution is
+      never computed from stage medians.
+  - key: group_ranking
+    definition: groups ordered by a statistic, highest first
+    rules:
+      eligible_groups: groups whose statistic meets its min_n_display and is not withheld
+      ties: equal values are ordered by larger n first, then by label (ascending)
+  - key: absolute_difference
+    formula: a - b (in the unit of the statistic)
+  - key: percentage_difference
+    formula: (a - b) / b x 100
+    rules:
+      zero_reference: undefined (not stated) when b = 0
+
+complete_path:
+  definition: >-
+    A workflow whose every consecutive stage of the pathway is eligible. Stage means, totals and
+    contributions use complete paths only, so the stages of one path always add up.
+  min_complete_paths_for_bottleneck: 20
+
+workspace_eligibility:
+  # The workspace's row-level rules, as the reference implementation applies them.
+  row_exclusions:
+    - code: missing_identifier
+      rule: the workflow key is empty
+    - code: duplicate_record
+      rule: an exact repeat of an earlier row on every mapped field (the first is kept)
+    - code: conflicting_duplicate
+      rule: the same workflow key appears with different mapped values (all its rows are excluded)
+  measure_status_precedence:
+    - row exclusion of the row
+    - "not_applicable: a conditional event (ED admission) is not recorded"
+    - "missing: start, then end, is empty"
+    - "malformed: start, then end, is not a readable timestamp"
+    - "negative_duration: end is before start"
+    - eligible
+  flags:
+    - code: zero_duration
+      rule: eligible duration equal to 0
+    - code: extreme_duration
+      rule: >-
+        eligible duration above exp(Q3 + 3 x (Q3 - Q1)) where Q1 and Q3 are the 0.25 and 0.75
+        quantiles of ln(max(duration, 1)) over the measure's eligible durations
+    - code: out_of_sequence
+      rule: the primary measure is eligible but another measure of the same row has a negative duration
+  row_summary: >-
+    source rows = ready + flagged + excluded. Excluded: a row exclusion, or the primary measure is
+    not eligible. Flagged: primary measure eligible and the row has a flag or a measure-level
+    exclusion on any measure. Ready: every other row.
+
+reliability:
+  # Data reliability (not statistical confidence). The level is the LOWEST level any rule gives.
+  # Inputs that a pipeline cannot assess are reported as "not assessed" and do not lower it.
+  # Inputs (workspace): eligible_n = eligible records of the primary measure; exclusion_rate =
+  # excluded / source rows; missing_timestamp_rate = population rows whose primary measure has a
+  # missing or unreadable timestamp / population; duplicate_rate = exact and conflicting
+  # duplicates / source rows; chronology_invalid_rate = (rows whose primary measure ends before
+  # it starts + out-of-sequence rows) / population; unresolved_mapping = unconfirmed ambiguous
+  # timestamp meanings (0 once a mapping is confirmed). Published results assess eligible_n and
+  # exclusion_rate from their quality context; the other inputs are "not assessed".
+  levels: [strong, moderate, limited]
+  labels: {strong: Strong, moderate: Moderate, limited: Limited}
+  rules:
+    eligible_n:            {moderate_below: 100, limited_below: 30}
+    exclusion_rate:        {moderate_from: 0.10, limited_from: 0.30}
+    missing_timestamp_rate: {moderate_from: 0.10, limited_from: 0.30}
+    duplicate_rate:        {moderate_from: 0.02, limited_from: 0.10}
+    chronology_invalid_rate: {moderate_from: 0.02, limited_from: 0.10}
+    unresolved_mapping:    {limited_from: 1}
+  group:
+    # A group's own reliability, used in executive tables and rankings.
+    limited_below: 10
+    moderate_below: 30
+
+interpretation:
+  # Deterministic interpretation rules (docs/interpretation.md). Words are fixed by these rules.
+  similar_relative_difference_below: 0.05
+  meaningful_relative_difference_from: 0.10
+  upper_tail_ratio_from: 2.0
+  heatmap_min_cell_n: 10
+  # Groups that are not a real category are never ranked, compared or named: "not recorded"
+  # (blank) and the published engine's catch-all groups. They are only counted.
+  unspecified_groups: ["__none__", "UNATTRIBUTED", "UNKNOWN", "Not recorded"]
+  executive_summary: {min_findings: 3, max_findings: 5}
+  material_quality:
+    exclusion_rate_from: 0.05
+    flagged_rate_from: 0.05
+  forbidden_words: [significant, significantly, causes, caused, because, "due to", probably, maybe,
+                    "seems like", "AI thinks", "cool insight", "interesting result", "bad performance",
+                    "certified", "clinically validated", "100% accurate", guaranteed]
+
+engines:
+  published:
+    implementation: src/h_analyze/analytics/engine.py (DuckDB quantile_cont, avg, count, filter)
+    verified_on: [fixtures warehouse (CI, every push), open MIMIC demo warehouse (CI and Pages)]
+  workspace:
+    implementation: web/src/workspace/analytics.ts and model.ts (DuckDB-Wasm 1.32.0)
+    verified_on: [golden lab and ED files, CSV/XLSX/Parquet copies, seeded randomized datasets]
+  reference:
+    implementation: tests/reference_analytics/oracle.py (Python standard library only)

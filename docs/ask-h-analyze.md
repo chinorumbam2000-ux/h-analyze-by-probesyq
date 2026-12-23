@@ -31,6 +31,7 @@ Questions map to **registered intents** (`analytics/ask/intents.yml` and `analyt
 | Data quality | Which data-quality issues were found? · Were any source rows lost? · How many lab workflows were excluded and why? | Findings, reconciliation, exclusion counts by reason, test counts |
 | Coverage and availability | How many ED stays have usable laboratory timing? · How many workflows have every stage measured? | Coverage shares and complete-path counts |
 | Methodology | How are medians calculated? · Why aren't medians added across stages? · How is the public demo protected? | Documented method, with live numbers from evidence |
+| Interpretation | Interpret this analysis · What does this chart mean? · What should I pay attention to? · What is the most important finding? · What should leadership investigate? | Rule-based statements from the chart interpretations ([interpretation.md](interpretation.md)), each number with its evidence; "this chart" is the previous answer's chart |
 
 The page has nine clickable starter questions across ED, lab, bottlenecks, targets, data quality, calendar policy and methodology: six are shown first and the rest sit under "More questions to try".
 

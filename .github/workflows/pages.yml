@@ -65,11 +65,15 @@ jobs:
 
       - name: Copy snapshot into the site
         run: node web/scripts/copy-snapshot.mjs
+      - name: Seeded differential vectors from the independent Python reference (ADR-012)
+        run: uv run python tests/reference_analytics/vectors.py
       - name: Frontend typecheck and unit tests (incl. data-consistency pins and Ask H-Analyze golden questions)
         working-directory: web
         run: |
           npx tsc -b
           npx vitest run --reporter=default --reporter=junit --outputFile.junit=vitest.junit.xml
+      - name: Analytical assurance artifact (fails the build on any failed comparison; ADR-012)
+        run: uv run python tests/reference_analytics/report.py --require-demo --out web/public/data/analytical_assurance.json
       - name: Build the site
         working-directory: web
         run: npx vite build

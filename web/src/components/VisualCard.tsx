@@ -3,8 +3,11 @@ import { buildChart } from "../charts/options";
 import type { Cell, DesignTokens, Registry } from "../data/types";
 import type { ActiveFilter, ResolvedVisual } from "../lib/filters";
 import { MODE_BADGE, MODE_HELP } from "../lib/filters";
-import { plottedMetrics, resultsOf } from "../lib/present";
+import type { InterpretContext } from "../interpret/engine";
+import { interpretVisual } from "../interpret/engine";
+import { plottedMetrics, resultsOf, subtitleFor } from "../lib/present";
 import DataTable from "./DataTable";
+import { InterpretPanel, ReliabilityIndicator, VerifiedIndicator } from "./Interpret";
 import Kpi from "./Kpi";
 import StageBar from "./StageBar";
 
@@ -25,6 +28,8 @@ export interface VisualCardProps {
   cardId?: string;
   /** Complete-path n for stage views that do not carry it. */
   stagePaths?: Cell;
+  /** Interpretation context (ADR-012); without it the card offers no interpretation. */
+  interpret?: InterpretContext | null;
 }
 
 function ModeBadge({ resolved }: { resolved: ResolvedVisual }) {
@@ -38,10 +43,13 @@ function ModeBadge({ resolved }: { resolved: ResolvedVisual }) {
   );
 }
 
-export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide, alternates, cardId, stagePaths }: VisualCardProps) {
+export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide, alternates, cardId, stagePaths, interpret }: VisualCardProps) {
   const { visual, highlight } = resolved;
   const id = useId();
   const [view, setView] = useState<"chart" | "table">("chart");
+  const [explain, setExplain] = useState(false);
+  // The interpretation reads the same result object this card draws (no other data path).
+  const interp = useMemo(() => (interpret ? interpretVisual(visual, interpret) : null), [visual, interpret]);
   const [metricKey, setMetricKey] = useState<string | null>(null);
   // A measure chosen for one view does not carry over to an alternate view.
   const [shownKey, setShownKey] = useState(visual.key);
@@ -61,6 +69,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
   );
 
   const isChart = built !== null;
+  const showControls = isChart || localChoices.length > 0 || !!interp;
   const onCategoryClick =
     crossFilter && built?.categories && built.categories.dimension === crossFilter
       ? (i: number) => {
@@ -96,6 +105,17 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
         <h3 id={`${id}-q`} className="card-question">
           {visual.question}
         </h3>
+        {visual.visual !== "kpi" && interpret && (
+          <p className="card-subtitle" data-testid="card-subtitle">
+            {subtitleFor(visual, interpret.unitPlural, interpret.targetName)}
+          </p>
+        )}
+        {visual.visual !== "kpi" && (
+          <div className="indicators">
+            <VerifiedIndicator result={first} />
+            {interpret && <ReliabilityIndicator reliability={interpret.reliability} />}
+          </div>
+        )}
       </header>
       <ModeBadge resolved={resolved} />
       {alternates && (
@@ -107,7 +127,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
           ))}
         </div>
       )}
-      {(isChart || localChoices.length > 0) && (
+      {showControls && (
         <div className="card-controls">
           {localChoices.length > 0 && view === "chart" && (
             <div role="group" aria-label="Measure shown (this chart only)" className="seg">
@@ -124,8 +144,20 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
               ))}
             </div>
           )}
+          {interp && (
+            <button
+              type="button"
+              className="btn-interpret ml-auto"
+              aria-expanded={explain}
+              aria-controls={`${id}-interp`}
+              onClick={() => setExplain((x) => !x)}
+              data-testid="interpret-btn"
+            >
+              Interpret this chart
+            </button>
+          )}
           {isChart && (
-            <div role="group" aria-label="View" className="seg ml-auto">
+            <div role="group" aria-label="View" className={`seg ${interp ? "" : "ml-auto"}`}>
               <button type="button" aria-pressed={view === "chart"} onClick={() => setView("chart")}>
                 Chart
               </button>
@@ -136,6 +168,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
           )}
         </div>
       )}
+      {interp && explain && <InterpretPanel interp={interp} id={`${id}-interp`} onClose={() => setExplain(false)} />}
       <div className="card-body">{body}</div>
       {onCategoryClick && view === "chart" && (
         <p className="hint">Click a category to filter this page by {crossFilter?.replaceAll("_", " ")}.</p>

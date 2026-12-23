@@ -15,7 +15,9 @@ name: CI
 #                persistent PhysioNet outage fails with exit code 3 and an "Upstream download
 #                failed" annotation, so it is not mistaken for an application failure.
 #  - frontend:   the React dashboard (web/): locked install, typecheck, unit tests (incl. the
-#                Ask H-Analyze parser and golden-question interpretation), build. It needs no data; the deployed site is built by pages.yml, which runs only
+#                Ask H-Analyze parser and golden-question interpretation, and the analytical
+#                assurance suites: golden files, seeded differential vectors from the independent
+#                Python reference, interpretation tracing; ADR-012), build. It needs no data; the deployed site is built by pages.yml, which runs only
 #                after this workflow succeeds on main (ADR-009).
 
 on:
@@ -153,8 +155,15 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.2  # exact tag: setup-uv publishes no floating major tag
+        with:
+          enable-cache: true
       - name: Install (locked)
-        run: npm ci
+        run: |
+          npm ci
+          uv sync --locked
+      - name: Seeded differential vectors from the independent Python reference (ADR-012)
+        run: uv run python ../tests/reference_analytics/vectors.py
       - name: Typecheck
         run: npx tsc -b
       - name: Unit tests (presentation, filters, provider, components, Ask H-Analyze parser and golden interpretation)

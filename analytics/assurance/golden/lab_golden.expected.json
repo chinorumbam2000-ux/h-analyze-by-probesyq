@@ -1,0 +1,267 @@
+{
+ "contract_version": "1.0.0",
+ "derivation": "Hand-derived; see analytics/assurance/golden/README.md.",
+ "file": "data/fixtures/synthetic/assurance/lab_golden.csv",
+ "workflow": "lab",
+ "mapping": {
+  "specimen_id": "specimen_id",
+  "test": "test",
+  "priority": "priority",
+  "department": "department",
+  "collection_time": "collection_time",
+  "receipt_time": "receipt_time",
+  "result_time": "result_time"
+ },
+ "targets": {
+  "collection_time__result_time": 120
+ },
+ "quality": {
+  "sourceRows": 23,
+  "population": 19,
+  "ready": 12,
+  "flagged": 3,
+  "excluded": 8
+ },
+ "metrics": {
+  "collection_time__result_time": {
+   "primary": true,
+   "in_path": false,
+   "population": 19,
+   "eligible": 15,
+   "flagged": 3
+  },
+  "collection_time__receipt_time": {
+   "primary": false,
+   "in_path": true,
+   "population": 19,
+   "eligible": 17,
+   "flagged": 1
+  },
+  "receipt_time__result_time": {
+   "primary": false,
+   "in_path": true,
+   "population": 19,
+   "eligible": 16,
+   "flagged": 2
+  }
+ },
+ "reasons": [
+  {
+   "code": "missing_identifier",
+   "action": "excluded",
+   "scope": "row",
+   "metric": null,
+   "rows": 1
+  },
+  {
+   "code": "duplicate_record",
+   "action": "excluded",
+   "scope": "row",
+   "metric": null,
+   "rows": 1
+  },
+  {
+   "code": "conflicting_duplicate",
+   "action": "excluded",
+   "scope": "row",
+   "metric": null,
+   "rows": 2
+  },
+  {
+   "code": "missing:result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "receipt_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:collection_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:collection_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__receipt_time",
+   "rows": 1
+  },
+  {
+   "code": "malformed:result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "malformed:result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "receipt_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:collection_time__result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:receipt_time__result_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "receipt_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:collection_time__receipt_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "collection_time__receipt_time",
+   "rows": 1
+  },
+  {
+   "code": "zero_duration:collection_time__result_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "zero_duration:collection_time__receipt_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "collection_time__receipt_time",
+   "rows": 1
+  },
+  {
+   "code": "zero_duration:receipt_time__result_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "receipt_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "extreme_duration:collection_time__result_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "extreme_duration:receipt_time__result_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "receipt_time__result_time",
+   "rows": 1
+  },
+  {
+   "code": "out_of_sequence",
+   "action": "flagged",
+   "scope": "row",
+   "metric": "collection_time__result_time",
+   "rows": 1
+  }
+ ],
+ "totals": {
+  "collection_time__result_time": {
+   "n": 15,
+   "median": 60,
+   "mean": 351.6666666666667,
+   "p90": 168,
+   "p10": 24,
+   "p25": 37.5,
+   "p75": 105,
+   "min": 0,
+   "max": 4320,
+   "within_target_share": 0.8
+  }
+ },
+ "groups": {
+  "collection_time__result_time": {
+   "priority": {
+    "STAT": {
+     "n": 5,
+     "median": 30,
+     "mean": 30,
+     "p90": 52,
+     "p10": 8,
+     "p25": 20,
+     "p75": 40,
+     "min": 0,
+     "max": 60,
+     "within_target_share": 1
+    },
+    "ROUTINE": {
+     "n": 9,
+     "median": 90,
+     "mean": 563.8888888888889,
+     "p90": 1008,
+     "p10": 43,
+     "p25": 60,
+     "p75": 150,
+     "min": 35,
+     "max": 4320,
+     "within_target_share": 0.6666666666666666
+    },
+    "__none__": {
+     "n": 1,
+     "median": 50,
+     "mean": 50,
+     "p90": 50,
+     "min": 50,
+     "max": 50,
+     "within_target_share": 1
+    }
+   },
+   "department": {
+    "ED": {
+     "n": 4,
+     "median": 25,
+     "mean": 50,
+     "p90": 114
+    },
+    "ICU": {
+     "n": 3,
+     "median": 60,
+     "mean": 63.333333333333336,
+     "p90": 84
+    },
+    "WARD": {
+     "n": 8,
+     "median": 67.5,
+     "mean": 610.625,
+     "p90": 1422
+    }
+   }
+  }
+ },
+ "stages": {
+  "completePaths": 14,
+  "stages": {
+   "collection_time__receipt_time": {
+    "total": 420,
+    "mean": 30,
+    "median": 20,
+    "share": 0.08015267175572519
+   },
+   "receipt_time__result_time": {
+    "total": 4820,
+    "mean": 344.2857142857143,
+    "median": 40,
+    "share": 0.9198473282442748
+   }
+  }
+ },
+ "bottleneck_named": false
+}

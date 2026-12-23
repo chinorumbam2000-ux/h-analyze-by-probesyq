@@ -4,6 +4,7 @@ import type { Manifest, Registry, SlicePage, Visual } from "../data/types";
 import FilterBar from "../components/FilterBar";
 import { Findings, HealthSummary, PipelineLineage } from "../components/Pipeline";
 import VisualCard from "../components/VisualCard";
+import { publishedContext } from "../interpret/context";
 import type { ActiveFilter } from "../lib/filters";
 import { crossFilterDimension, resolveVisual, slicePath } from "../lib/filters";
 import type { CardSpec, NextLink } from "../lib/layout";
@@ -109,6 +110,8 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
   const sliceDoc = slice.status === "ready" ? slice.data : null;
   const tokens = registry.design_tokens;
   const byKey = new Map(doc.visuals.map((v) => [v.key, v]));
+  // The page as displayed (filtered when a slice is active): interpretations read its KPI rows.
+  const shown = { ...doc, visuals: doc.visuals.map((v) => resolveVisual(v, active, sliceDoc).visual) };
   const filterIgnored = filter && !active;
 
   const card = (spec: CardSpec) => {
@@ -135,6 +138,7 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
         onFilter={onFilter}
         wide={spec.wide || WIDE.has(v.visual)}
         stagePaths={stagePaths}
+        interpret={publishedContext(shown, resolved.visual)}
         alternates={
           available.length > 1
             ? {

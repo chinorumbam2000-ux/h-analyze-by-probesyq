@@ -1,5 +1,5 @@
 import type { AskRegistry, PublishedBundle } from "../ask/types";
-import type { BuildInfo, Manifest, ProductPage, Registry, SlicePage } from "./types";
+import type { AnalyticalAssurance, BuildInfo, Manifest, ProductPage, Registry, SlicePage } from "./types";
 
 /**
  * Where the dashboard gets governed results. Pages depend only on this interface.
@@ -18,6 +18,8 @@ export interface DashboardDataProvider {
   slice(path: string): Promise<SlicePage>;
   /** Test counts of the build that produced the site; null when not available (local dev). */
   buildInfo(): Promise<BuildInfo | null>;
+  /** Analytical assurance results of the build (ADR-012); null when not available (local dev). */
+  assurance(): Promise<AnalyticalAssurance | null>;
   /** Ask H-Analyze: the published intent registry (analytics/ask, ADR-010). */
   askRegistry(): Promise<AskRegistry>;
   /** Ask H-Analyze: evidence objects of one published visual (a path listed by the registry). */
@@ -79,6 +81,9 @@ export class StaticSnapshotProvider implements DashboardDataProvider {
   }
   buildInfo() {
     return this.get<BuildInfo | null>("build_info.json", true).catch(() => null);
+  }
+  assurance() {
+    return this.get<AnalyticalAssurance | null>("analytical_assurance.json", true).catch(() => null);
   }
   askRegistry() {
     return this.get<AskRegistry>("ask/registry.json");

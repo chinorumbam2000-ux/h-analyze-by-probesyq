@@ -111,7 +111,7 @@ test.describe("Healthcare Data Workspace", () => {
 
     await expect(page.getByTestId("ws-quality")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("ws-reconcile")).toHaveText("565 source rows = 548 ready + 4 flagged + 13 excluded ✓");
-    await expect(page.getByTestId("ws-reasons")).toContainText("Missing timestamp");
+    await expect(page.getByTestId("ws-reasons")).toContainText("is missing");
     await page.getByTestId("ws-build").click();
 
     await expect(page.getByTestId("ws-analysis")).toBeVisible({ timeout: 30_000 });

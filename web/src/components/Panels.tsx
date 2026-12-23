@@ -1,10 +1,10 @@
 // "About & technical proof": one dialog with two tabs, Methodology & data and Technical proof.
-// Counts are read from the snapshot manifest, the registry and build_info.json (written from real
+// Counts are read from the snapshot manifest, the registry, build_info.json and analytical_assurance.json (written from real
 // test reports by the build); none is typed by hand.
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import type { ReactNode } from "react";
-import type { BuildInfo, Manifest, Registry } from "../data/types";
+import type { AnalyticalAssurance, BuildInfo, Manifest, Registry } from "../data/types";
 import { datasetList } from "../lib/present";
 
 export const REPO_URL = "https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq";
@@ -86,7 +86,107 @@ function Methodology({ manifest, registry }: { manifest: Manifest; registry: Reg
   );
 }
 
-function Proof({ manifest, registry, build }: { manifest: Manifest; registry: Registry; build: BuildInfo | null }) {
+const FAMILY_LABEL: Record<string, string> = {
+  count: "counts",
+  quantile: "quantiles (median, P10–P90)",
+  mean: "means",
+  total: "totals",
+  rate: "shares and rates",
+  min_max: "minimum and maximum",
+  stage: "stage contribution",
+  target_status: "target status",
+};
+
+const SUPERSCRIPT: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+
+function sci(x: number): string {
+  if (x === 0) return "0 (exact)";
+  const [mantissa, exponent] = x.toExponential(1).split("e");
+  return `${mantissa} × 10${[...exponent.replace("+", "")].map((c) => SUPERSCRIPT[c] ?? c).join("")}`;
+}
+
+/** "format equivalence lab: CSV = XLSX = Parquet" → "Lab golden file: CSV = XLSX = Parquet". */
+const formatCheck = (s: string) => s.replace(/^format equivalence (\w+): /, (_, n: string) => `${n === "ed" ? "ED" : n === "lab" ? "Lab" : n} golden file: `);
+
+/** Analytical assurance (ADR-012): every figure comes from this build's analytical_assurance.json. */
+function Assurance({ a }: { a: AnalyticalAssurance | null }) {
+  if (!a) {
+    return (
+      <>
+        <h3>Analytical assurance</h3>
+        <p className="text-secondary" data-testid="assurance-missing">
+          Assurance results are added by the CI build (analytical_assurance.json); not available in this local build.
+        </p>
+      </>
+    );
+  }
+  const ws = a.engines_compared.find((e) => e.datasets !== undefined);
+  const pub = a.engines_compared.find((e) => e.warehouses);
+  return (
+    <>
+      <h3>Analytical assurance</h3>
+      <p className="text-secondary">{a.standard}</p>
+      <dl className="proof" data-testid="assurance-list">
+        <div>
+          <dt>Result</dt>
+          <dd data-testid="assurance-status">
+            {a.public_wording.calculation_verification} · {a.public_wording.analytical_checks}
+          </dd>
+        </div>
+        <div>
+          <dt>Statistical contract</dt>
+          <dd>
+            Version {a.contract_version} · {a.calculations_tested.length} calculations · quantiles {a.quantile_definition}
+          </dd>
+        </div>
+        {pub && (
+          <div>
+            <dt>Published pipeline</dt>
+            <dd>
+              {pub.engine} vs {pub.compared_with}: {n(pub.requests)} governed requests on the {pub.warehouses!.join(" and ")} warehouse{pub.warehouses!.length > 1 ? "s" : ""}
+            </dd>
+          </div>
+        )}
+        {ws && (
+          <div>
+            <dt>Healthcare Data Workspace</dt>
+            <dd>
+              {ws.engine} vs {ws.compared_with}: {n(a.randomized_datasets.count)} seeded datasets ({n(a.randomized_datasets.rows ?? 0)} rows), {a.fixtures.length} hand-derived golden files
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>File formats</dt>
+          <dd>{a.format_equivalence.map(formatCheck).join(" · ")}</dd>
+        </div>
+        <div>
+          <dt>Comparisons</dt>
+          <dd>
+            {n(a.comparisons.total)} compared · {n(a.failed_comparisons)} failed · {n(a.invariants.checked)} invariants checked · {n(a.interpretation.comparisons)} interpretation facts checked
+          </dd>
+        </div>
+        <div>
+          <dt>Largest numeric difference</dt>
+          <dd>
+            {Object.entries(a.max_abs_difference)
+              .map(([k, v]) => `${FAMILY_LABEL[k] ?? k}: ${sci(v)}`)
+              .join(" · ")}{" "}
+            (tolerance {sci(a.tolerance.absolute)}; published values are rounded to 6 decimals)
+          </dd>
+        </div>
+        <div>
+          <dt>Assurance run</dt>
+          <dd className="break-all">
+            {a.build.generated_at.replace("T", " ").replace("Z", " UTC")}
+            {a.build.commit ? ` · commit ${a.build.commit.slice(0, 7)}` : ""}
+          </dd>
+        </div>
+      </dl>
+    </>
+  );
+}
+
+function Proof({ manifest, registry, build, assurance }: { manifest: Manifest; registry: Registry; build: BuildInfo | null; assurance: AnalyticalAssurance | null }) {
   const p = manifest.pipeline;
   const audit = manifest.disclosure.audit;
   const suites = build ? Object.entries(build.test_suites) : [];
@@ -152,6 +252,7 @@ function Proof({ manifest, registry, build }: { manifest: Manifest; registry: Re
           </div>
         )}
       </dl>
+      <Assurance a={assurance} />
       <h3>Stack</h3>
       <p>Python 3.13 · dbt-core + DuckDB · governed metric registry and query engine · React, TypeScript, Vite, Tailwind, ECharts · GitHub Actions · GitHub Pages.</p>
       <p className="text-secondary">
@@ -174,6 +275,7 @@ export function About({
   manifest,
   registry,
   build,
+  assurance = null,
 }: {
   tab: AboutTab | null;
   onTab: (t: AboutTab) => void;
@@ -181,6 +283,7 @@ export function About({
   manifest: Manifest;
   registry: Registry;
   build: BuildInfo | null;
+  assurance?: AnalyticalAssurance | null;
 }) {
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = tab ?? "method";
@@ -215,7 +318,7 @@ export function About({
         ))}
       </div>
       <div role="tabpanel" id={`about-panel-${current}`} aria-labelledby={`about-tab-${current}`} tabIndex={0} className="tab-panel">
-        {current === "method" ? <Methodology manifest={manifest} registry={registry} /> : <Proof manifest={manifest} registry={registry} build={build} />}
+        {current === "method" ? <Methodology manifest={manifest} registry={registry} /> : <Proof manifest={manifest} registry={registry} build={build} assurance={assurance} />}
       </div>
     </Dialog>
   );

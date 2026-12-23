@@ -817,6 +817,11 @@ function link(ref: VisualRef | "none" | null | undefined) {
 
 let nextId = 1;
 
+/** The next answer id (shared by every answer builder, so ids stay unique within a session). */
+export function answerId(): number {
+  return nextId++;
+}
+
 function suggestionsFor(data: ComposeData, keys?: string[]): { label: string; question: string }[] {
   const qs = keys?.length ? keys : data.ask.starters.slice(0, 3);
   return qs.map((q) => ({ label: q, question: q }));

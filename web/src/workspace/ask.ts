@@ -12,7 +12,12 @@ import type { EvidenceObject } from "../ask/types";
 import type { Result, Row } from "../data/types";
 import type { Filter, StatKey, WorkspaceAnalytics } from "./analytics";
 import { STATS, UNSTABLE_MARK } from "./analytics";
-import { bottleneck, groupable } from "./dashboard";
+import { INTERPRET_STEPS, interpretIntent, statementEvidence } from "../interpret/ask";
+import type { InterpretIntent } from "../interpret/ask";
+import { interpretVisual } from "../interpret/engine";
+import { workspaceReliability } from "../interpret/reliability";
+import { executiveSummary } from "../interpret/summary";
+import { bottleneck, groupable, stageResult } from "./dashboard";
 import { fmtCount, fmtMinutes, fmtShare } from "./format";
 import type { WorkspaceDimension, WorkspaceMetric } from "./model";
 import { NONE } from "./model";
@@ -354,6 +359,10 @@ export class WorkspaceAskEngine {
       });
     }
 
+    // ---- interpretation intents (the Executive Summary's own rules)
+    const ii = interpretIntent(q);
+    if (ii) return this.interpretAnswer(text, q, ii);
+
     const causal = has(q, CAUSAL);
     const quality = has(q, QUALITY) && !has(q, ["target"]);
     const method = has(q, METHOD) && !has(q, ["which test", "which department", "longest", "median", "p90"]);
@@ -554,21 +563,76 @@ export class WorkspaceAskEngine {
       data_tier: WORKSPACE_TIER,
       source_query_id: "workspace:stages",
     }));
-    const headline = neck
-      ? `${neck.label} takes the largest share of measured time: ${fmtShare(neck.share)} across ${fmtCount(neck.paths)} complete paths.`
-      : `Stage shares are shown for ${fmtCount(st.completePaths)} complete paths; that is too few to name one stage as the largest.`;
+    // The same rule and wording as the stage chart's "Interpret this chart" panel.
+    const units = WORKFLOWS[this.model.workflow].unitPlural;
+    const sr = stageResult(st, this.model.primary.key);
+    const interp = interpretVisual(
+      { key: "stages", title: "Where workflow time accumulates", visual: "stage_bar", question: "", why: "", note: null, result: sr },
+      { tier: "workspace", targetName: "user-provided target", unitPlural: units, reliability: workspaceReliability(this.model, units), totals: null },
+    );
+    const headline = interp?.finding.text ?? (neck ? `${neck.label} takes the largest share of measured time.` : "Too few complete paths to name one stage as the largest.");
     return this.base(text, "answer", headline, {
       classLabel: "Bottleneck",
       intentKey: "ws_bottleneck",
       groups,
       evidence,
       visual: "stages",
-      points: causal ? [this.causalPoint("A stage taking a large share of time shows where time is spent.")] : [],
+      points: [...(interp?.decision_consideration ? [interp.decision_consideration.text] : []), ...(causal ? [this.causalPoint("A stage taking a large share of time shows where time is spent.")] : [])],
       interpretation: "Shares are each stage's total time divided by the total time of all complete paths.",
       limitations: ["Only complete paths are included; records missing any stage timestamp are left out of this view."],
       steps: this.steps(true),
       log: this.log("Bottleneck", null, null, null, null, false),
       causal,
+    });
+  }
+
+  /** Interpretation intents: the Executive Summary of the asked (or last, or primary) measure. */
+  private async interpretAnswer(text: string, q: string, intent: InterpretIntent): Promise<Answer> {
+    const metric = this.metricFor(q).metric ?? (this.context ? this.a.metric(this.context.metric) : this.model.primary);
+    const filter = this.filterFor(q);
+    const sum = await executiveSummary(this.a, metric.key, filter);
+    const nonPrimary = sum.findings.filter((f) => f.kind !== "primary");
+    const where = sum.filter ? ` (${sum.filter.label} = ${sum.filter.value})` : "";
+    let headline: string;
+    let points: string[];
+    let chosen = sum.findings;
+    let note: string;
+    if (intent === "important") {
+      const f = nonPrimary[0] ?? sum.findings[0];
+      chosen = f ? [f] : [];
+      headline = f ? f.statement.text : `No finding meets the evidence rules for ${phrase(metric)}${where}.`;
+      points = f ? [`Consideration: ${f.consideration.text}`] : [];
+      note = "The most important finding is the first finding after the headline in the Executive Summary's fixed order: largest group difference, largest stage share, target, data quality, upper tail. It is not chosen by how striking it is.";
+    } else if (intent === "attention") {
+      chosen = nonPrimary;
+      headline = nonPrimary.length ? `${nonPrimary.length} finding${nonPrimary.length === 1 ? " meets" : "s meet"} the evidence rules for ${phrase(metric)}${where}:` : `Beyond the headline, no finding meets the evidence rules for ${phrase(metric)}${where}.`;
+      points = nonPrimary.map((f) => `${f.heading}: ${f.statement.text}`);
+      note = sum.rules;
+    } else if (intent === "leadership") {
+      const acts = sum.findings.filter((f) => f.decision_category !== "monitor");
+      chosen = acts.length ? acts : sum.findings;
+      headline = `Decision considerations for ${phrase(metric)}${where}, from the Executive Summary findings:`;
+      points = [...new Set(chosen.map((f) => f.consideration.text))];
+      note = "Considerations are limited to investigate, compare, monitor, validate and review actions; H-Analyze does not prescribe staffing or clinical changes.";
+    } else {
+      headline = `${intent === "chart" ? "To interpret one chart, use “Interpret this chart” on its card. " : ""}Executive summary of ${phrase(metric)}${where}: ${sum.findings.length} finding${sum.findings.length === 1 ? "" : "s"} selected by fixed rules.`;
+      points = sum.findings.map((f) => `${f.heading}: ${f.statement.text}`);
+      note = sum.rules;
+    }
+    if (sum.shortfall && intent === "interpret") points.push(sum.shortfall);
+    const sts = chosen.flatMap((f) => [f.statement, f.consideration]);
+    return this.base(text, "answer", headline, {
+      classLabel: "Interpretation",
+      intentKey: `ws_interpret_${intent}`,
+      points,
+      evidence: statementEvidence(sts, WORKSPACE_TIER, sum.evidence),
+      metadata: [{ label: "Data reliability", value: sum.reliability.summary, source: "workspace quality summary (documented thresholds)" }],
+      interpretation: note,
+      limitations: sum.limitations,
+      steps: INTERPRET_STEPS,
+      log: this.log(`Interpretation: ${intent}`, metric, null, null, filter, false),
+      definition: metric.key,
+      ...this.remember({ metric: metric.key, stat: "tat_median_minutes", dimension: null, filter, intent: "interpret" }),
     });
   }
 

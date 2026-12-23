@@ -234,3 +234,26 @@ export interface BuildInfo {
   workflow_run: string | null;
   test_suites: Record<string, TestSuiteCounts>;
 }
+
+/** analytical_assurance.json: written by the build from its own assurance suites (ADR-012). */
+export interface AnalyticalAssurance {
+  format: string;
+  status: "passed" | "failed";
+  public_wording: { calculation_verification: string; analytical_checks: string };
+  contract_version: string;
+  build: { commit: string | null; generated_at: string };
+  standard: string;
+  calculations_tested: string[];
+  quantile_definition: string;
+  engines_compared: { engine: string; compared_with: string; warehouses?: string[]; requests?: number; datasets?: number }[];
+  fixtures: { file: string; values_checked_by_reference: number }[];
+  format_equivalence: string[];
+  randomized_datasets: { count?: number; base_seed?: number; lab?: number; ed?: number; rows?: number | null };
+  comparisons: Record<string, number> & { total: number };
+  failed_comparisons: number;
+  max_abs_difference: Record<string, number>;
+  tolerance: { absolute: number; relative: number };
+  invariants: { checked: number; failed: number | null };
+  interpretation: { comparisons: number; failures: number | null; checks: string };
+  problems: string[];
+}

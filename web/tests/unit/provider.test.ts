@@ -19,9 +19,10 @@ describe("StaticSnapshotProvider", () => {
     await expect(p.slice("https://x.test/a.json")).rejects.toBeInstanceOf(SnapshotError);
   });
 
-  it("fails clearly when a file is missing, and tolerates a missing build_info", async () => {
+  it("fails clearly when a file is missing, and tolerates a missing build_info and assurance file", async () => {
     const p = new StaticSnapshotProvider("/d/", () => json({}, 404));
     await expect(p.manifest()).rejects.toThrow("HTTP 404");
     await expect(p.buildInfo()).resolves.toBeNull();
+    await expect(p.assurance()).resolves.toBeNull();
   });
 });

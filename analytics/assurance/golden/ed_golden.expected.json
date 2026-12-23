@@ -1,0 +1,271 @@
+{
+ "contract_version": "1.0.0",
+ "derivation": "Hand-derived; see analytics/assurance/golden/README.md.",
+ "file": "data/fixtures/synthetic/assurance/ed_golden.csv",
+ "workflow": "ed",
+ "mapping": {
+  "encounter_id": "encounter_id",
+  "acuity": "acuity",
+  "arrival_mode": "arrival_mode",
+  "disposition": "disposition",
+  "arrival_time": "arrival_time",
+  "provider_time": "provider_time",
+  "admission_time": "admission_time",
+  "departure_time": "departure_time"
+ },
+ "targets": {
+  "arrival_time__departure_time": 240
+ },
+ "quality": {
+  "sourceRows": 19,
+  "population": 16,
+  "ready": 11,
+  "flagged": 3,
+  "excluded": 5
+ },
+ "metrics": {
+  "arrival_time__departure_time": {
+   "primary": true,
+   "in_path": false,
+   "population": 16,
+   "eligible": 14,
+   "flagged": 2
+  },
+  "arrival_time__provider_time": {
+   "primary": false,
+   "in_path": true,
+   "population": 16,
+   "eligible": 15,
+   "flagged": 1
+  },
+  "provider_time__departure_time": {
+   "primary": false,
+   "in_path": true,
+   "population": 16,
+   "eligible": 13,
+   "flagged": 1
+  },
+  "arrival_time__admission_time": {
+   "primary": false,
+   "in_path": false,
+   "population": 16,
+   "eligible": 6,
+   "flagged": 0
+  },
+  "admission_time__departure_time": {
+   "primary": false,
+   "in_path": false,
+   "population": 16,
+   "eligible": 5,
+   "flagged": 1
+  }
+ },
+ "reasons": [
+  {
+   "code": "duplicate_record",
+   "action": "excluded",
+   "scope": "row",
+   "metric": null,
+   "rows": 1
+  },
+  {
+   "code": "conflicting_duplicate",
+   "action": "excluded",
+   "scope": "row",
+   "metric": null,
+   "rows": 2
+  },
+  {
+   "code": "missing:departure_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "arrival_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:departure_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "provider_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:provider_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "arrival_time__provider_time",
+   "rows": 1
+  },
+  {
+   "code": "missing:provider_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "provider_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:arrival_time__departure_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "arrival_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:provider_time__departure_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "provider_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "negative_duration:admission_time__departure_time",
+   "action": "excluded",
+   "scope": "measure",
+   "metric": "admission_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "not_applicable:admission_time",
+   "action": "not_applicable",
+   "scope": "measure",
+   "metric": "arrival_time__admission_time",
+   "rows": 10
+  },
+  {
+   "code": "not_applicable:admission_time",
+   "action": "not_applicable",
+   "scope": "measure",
+   "metric": "admission_time__departure_time",
+   "rows": 10
+  },
+  {
+   "code": "zero_duration:arrival_time__departure_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "arrival_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "zero_duration:arrival_time__provider_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "arrival_time__provider_time",
+   "rows": 1
+  },
+  {
+   "code": "zero_duration:provider_time__departure_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "provider_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "extreme_duration:arrival_time__departure_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "arrival_time__departure_time",
+   "rows": 1
+  },
+  {
+   "code": "extreme_duration:admission_time__departure_time",
+   "action": "flagged",
+   "scope": "measure",
+   "metric": "admission_time__departure_time",
+   "rows": 1
+  }
+ ],
+ "totals": {
+  "arrival_time__departure_time": {
+   "n": 14,
+   "median": 225,
+   "mean": 423.92857142857144,
+   "p90": 462,
+   "p10": 129,
+   "p25": 168.75,
+   "p75": 322.5,
+   "min": 0,
+   "max": 2880,
+   "within_target_share": 0.5714285714285714
+  }
+ },
+ "groups": {
+  "arrival_time__departure_time": {
+   "acuity": {
+    "2": {
+     "n": 3,
+     "median": 300,
+     "mean": 300,
+     "p90": 396,
+     "within_target_share": 0.3333333333333333
+    },
+    "3": {
+     "n": 6,
+     "median": 295,
+     "mean": 731.6666666666666,
+     "p90": 1680,
+     "within_target_share": 0.3333333333333333
+    },
+    "4": {
+     "n": 4,
+     "median": 135,
+     "mean": 120,
+     "p90": 192,
+     "within_target_share": 1
+    },
+    "__none__": {
+     "n": 1,
+     "median": 165,
+     "mean": 165,
+     "p90": 165,
+     "within_target_share": 1
+    }
+   },
+   "arrival_mode": {
+    "Ambulance": {
+     "n": 6,
+     "median": 375,
+     "mean": 765,
+     "p90": 1680
+    },
+    "Walk-in": {
+     "n": 8,
+     "median": 182.5,
+     "mean": 168.125,
+     "p90": 246
+    }
+   },
+   "disposition": {
+    "Admitted": {
+     "n": 5,
+     "median": 420,
+     "mean": 882,
+     "p90": 1920
+    },
+    "Discharged": {
+     "n": 9,
+     "median": 180,
+     "mean": 169.44444444444446,
+     "p90": 244
+    }
+   }
+  }
+ },
+ "stages": {
+  "completePaths": 13,
+  "stages": {
+   "arrival_time__provider_time": {
+    "total": 560,
+    "mean": 43.07692307692308,
+    "median": 35,
+    "share": 0.09991079393398751
+   },
+   "provider_time__departure_time": {
+    "total": 5045,
+    "mean": 388.0769230769231,
+    "median": 155,
+    "share": 0.9000892060660125
+   }
+  }
+ },
+ "bottleneck_named": false
+}

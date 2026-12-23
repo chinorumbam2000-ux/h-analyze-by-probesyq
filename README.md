@@ -73,7 +73,7 @@ More screenshots: [ED Flow, filtered to ESI 2](docs/screenshots/ed-flow-filtered
 1. **Data:** choose the workflow, select a file or a synthetic sample, and review the profile. Columns that look like personal information are detected, hidden and excluded.
 2. **Mapping:** confirm what each column means. Suggestions come with a confidence and a reason. An ambiguous timestamp is never guessed: H-Analyze asks *"What does this timestamp represent?"*. Calendar trends are enabled only if the dates are confirmed as real operational dates.
 3. **Quality:** every row is ready, flagged or excluded with a reason, and the counts reconcile.
-4. **My Analysis:** a dashboard generated from the workflow, measures and mapped categories, with medians and P90 computed from detail records. No target applies unless you enter a **User-provided target**. *Ask H-Analyze* answers about **My uploaded data** from approved workspace metrics, with evidence.
+4. **My Analysis:** an **Executive Summary** of 3–5 findings selected by documented rules (with a print-friendly view), then a dashboard generated from the workflow, measures and mapped categories, with medians and P90 computed from detail records. No target applies unless you enter a **User-provided target**. *Ask H-Analyze* answers about **My uploaded data** from approved workspace metrics, with evidence.
 
 No login, no backend, no external AI model and nothing persisted: a refresh or *Clear workspace* forgets everything. Downloads contain aggregates and the mapping, never rows. Tested up to 1,000,000 CSV rows. Guide, limits and privacy design: [docs/workspace.md](docs/workspace.md) and [ADR-011](docs/adr/ADR-011-local-healthcare-data-workspace.md).
 
@@ -132,6 +132,13 @@ Details: [docs/architecture.md](docs/architecture.md) and the decision records i
 
 Every chart has a table view, a "why this chart" note and hover detail with n and illustrative-target status. Clicking a category filters the page.
 
+**Executive interpretation, by documented rules.** *Interpret this chart* opens a compact panel with:
+- the key finding, its operational meaning and one decision consideration (investigate, compare, monitor, validate or review);
+- the data reliability (Strong, Moderate or Limited, from documented thresholds);
+- the limitations.
+
+Every number in a statement is traced to the chart's governed result. Causal and hedging words are forbidden, and no language model is involved ([docs/interpretation.md](docs/interpretation.md)).
+
 **Ask H-Analyze lets users ask natural-language questions about governed healthcare metrics.** It maps questions to approved analytical intents and evidence, rather than generating arbitrary SQL or querying raw healthcare records.
 - **Evidence objects:** every number in an answer shows its metric, n, filter, data quality, source query and data tier.
 - **Governed metrics only:** each intent is validated against the metric registry and bound to a published dashboard visual, with a "View this in…" link to it.
@@ -163,7 +170,7 @@ Every source row is reconciled from raw to staging: 112,440 rows, 0 lost. Public
 
 ## Technology
 
-Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · DuckDB-Wasm · SheetJS · uv · pytest · React 19 · TypeScript · Vite · ECharts · Vitest · Playwright · GitHub Actions · GitHub Pages. Versions are pinned in `uv.lock`, `analytics/dbt/package-lock.yml` and `web/package-lock.json` ([ADR-005](docs/adr/ADR-005-analytics-toolchain.md)).
+Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · DuckDB-Wasm · SheetJS · hyparquet · uv · pytest · React 19 · TypeScript · Vite · ECharts · Vitest · Playwright · GitHub Actions · GitHub Pages. Versions are pinned in `uv.lock`, `analytics/dbt/package-lock.yml` and `web/package-lock.json` ([ADR-005](docs/adr/ADR-005-analytics-toolchain.md)).
 
 ## Testing
 
@@ -172,9 +179,10 @@ Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · DuckDB-Wasm · 
 - **Frontend:** unit and data-consistency tests (Vitest), plus browser tests at 1440, 1024, 820 and 390 px (Playwright).
 - **Ask H-Analyze:** a golden question set pins the chosen intent and evidence for each question, never the prose.
 - **Healthcare Data Workspace:** the real DuckDB-Wasm engine runs in the unit tests, with hand-computed statistics (including a proof that no median is a median of medians), every quality reason code and Ask intents. The browser tests intercept every network request to prove a selected file's contents never leave the page.
+- **Analytical assurance:** every calculation is defined in a versioned statistical contract and recomputed by an independent Python reference implementation that shares no code, SQL or database engine with either pipeline. Both engines are compared with it on hand-derived golden files, CSV/XLSX/Parquet copies and 60 seeded randomized datasets, with invariants. The build publishes the result as `analytical_assurance.json` and deploys nothing if a comparison fails ([docs/assurance.md](docs/assurance.md), [ADR-012](docs/adr/ADR-012-analytical-assurance-and-interpretation.md)).
 - **CI:** runs on Linux and Windows with no secrets. The site deploys only after CI passes and its own tests and public-safety scan succeed.
 
-The live site's **About & technical proof** dialog (Technical proof tab) shows the test and pipeline counts from the build that produced it.
+The live site's **About & technical proof** dialog (Technical proof tab) shows the test and pipeline counts, and the analytical assurance results, from the build that produced it.
 
 <details>
 <summary><strong>Run it yourself</strong> (Windows, macOS or Linux)</summary>
@@ -234,8 +242,10 @@ npm test && npm run build && npx playwright test
 | [Dashboard requirements](docs/dashboard-requirements.md) | Pages, chart-to-question matrix, colour system, cross-filtering |
 | [Ask H-Analyze](docs/ask-h-analyze.md) | Supported questions, evidence grounding, declines, why no free SQL |
 | [Healthcare Data Workspace](docs/workspace.md) | Analyze Your Data: files, mapping, quality rules, metrics, privacy, performance |
+| [Analytical assurance](docs/assurance.md) | Statistical contract, independent reference, golden and differential tests, data reliability framework |
+| [Executive interpretation](docs/interpretation.md) | Interpretation rules, language, decision considerations, Executive Summary |
 | [Data policy](docs/data-policy.md) | Open vs credentialed data, disclosure control, AI data rule |
-| [Decision records](docs/adr/) | ADR-001 to ADR-011 |
+| [Decision records](docs/adr/) | ADR-001 to ADR-012 |
 | [Master blueprint](docs/master-blueprint.md) · [Dataset selection](docs/dataset-selection.md) | The original plan and dataset evaluation |
 
 ## About the Builder

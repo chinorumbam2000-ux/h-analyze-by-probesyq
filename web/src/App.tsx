@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useLoad } from "./data/context";
 import type { AboutTab } from "./components/Panels";
 import { About, REPO_URL } from "./components/Panels";
+import { AssuranceProvider } from "./interpret/assurance";
 import Page from "./pages/Page";
 import { ASK_PAGE, PAGES, WORKSPACE_PAGE, hrefFor, useRoute } from "./lib/route";
 import { askBridge } from "./workspace/bridge";
@@ -12,7 +13,7 @@ const Ask = lazy(() => import("./pages/Ask"));
 const Workspace = lazy(() => import("./pages/Workspace"));
 
 export default function App() {
-  const boot = useLoad((p) => Promise.all([p.manifest(), p.registry(), p.buildInfo()]), "boot");
+  const boot = useLoad((p) => Promise.all([p.manifest(), p.registry(), p.buildInfo(), p.assurance()]), "boot");
   const [route, go] = useRoute();
   const bridge = useSyncExternalStore(askBridge.subscribe, askBridge.getSnapshot);
   const [about, setAbout] = useState<AboutTab | null>(null);
@@ -37,11 +38,11 @@ export default function App() {
     );
   }
   if (boot.status === "loading") return <p className="loading shell">Loading H-Analyze…</p>;
-  const [manifest, registry, build] = boot.data;
+  const [manifest, registry, build, assurance] = boot.data;
   const tier = manifest.data_tier;
 
   return (
-    <>
+    <AssuranceProvider value={assurance}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
@@ -175,7 +176,7 @@ export default function App() {
           </p>
         </div>
       </footer>
-      <About tab={about} onTab={setAbout} onClose={() => setAbout(null)} manifest={manifest} registry={registry} build={build} />
-    </>
+      <About tab={about} onTab={setAbout} onClose={() => setAbout(null)} manifest={manifest} registry={registry} build={build} assurance={assurance} />
+    </AssuranceProvider>
   );
 }

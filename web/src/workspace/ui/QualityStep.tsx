@@ -78,7 +78,12 @@ export default function QualityStep({ s }: { s: WorkspaceState }) {
               <tbody>
                 {q.reasons.map((r) => (
                   <tr key={`${r.code}|${r.metric ?? ""}`} data-code={r.code}>
-                    <th scope="row">{r.label}</th>
+                    <th scope="row">
+                      {r.label}
+                      <span className="reason-code">
+                        Code: <code>{r.code}</code>
+                      </span>
+                    </th>
                     <td>
                       <span className={`tag ${ACTION_TAG[r.action]}`}>{ACTION_LABEL[r.action]}</span>
                     </td>

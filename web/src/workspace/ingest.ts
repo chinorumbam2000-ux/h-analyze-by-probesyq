@@ -2,6 +2,8 @@
 // user's device with the File API and copied into the local DuckDB-Wasm worker; nothing is
 // sent over the network. Errors are explained without echoing row contents.
 import type { SqlEngine } from "./db";
+import { ParquetError, parquetToCsv } from "./parquet-convert";
+import type { ParquetResponse } from "./parquet.worker";
 import type { XlsxRequest, XlsxResponse } from "./xlsx.worker";
 
 export type FileKind = "csv" | "xlsx" | "parquet";
@@ -112,7 +114,6 @@ export function csvErrorMessage(raw: string): IngestError {
 }
 
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
-const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 
 async function buildSource(db: SqlEngine, names: string[]): Promise<number> {
   const cols = names.map((_, i) => `NULLIF(trim(CAST(c${i} AS VARCHAR)), '') AS c${i}`).join(", ");
@@ -137,22 +138,6 @@ async function loadCsv(db: SqlEngine, file: string, header: string[] | null): Pr
     if (e instanceof IngestError) throw e;
     throw csvErrorMessage(e instanceof Error ? e.message : String(e));
   }
-  return names;
-}
-
-async function loadParquet(db: SqlEngine, file: string): Promise<string[]> {
-  let desc;
-  try {
-    desc = await db.rows(`DESCRIBE SELECT * FROM read_parquet(${lit(file)})`);
-  } catch {
-    throw new IngestError("The Parquet file could not be read. It may be damaged.", "corrupt");
-  }
-  const names = desc.map((d) => String(d.column_name));
-  const nested = desc.filter((d) => /STRUCT|MAP|UNION|\[\]|LIST|ARRAY|JSON/i.test(String(d.column_type))).map((d) => String(d.column_name));
-  if (nested.length) throw new IngestError(`Nested columns are not supported (${nested.slice(0, 3).map((n) => `“${n}”`).join(", ")}). Flatten them to one value per cell.`, "nested");
-  validateHeader(names);
-  const cols = names.map((n, i) => `CAST(${ident(n)} AS VARCHAR) AS c${i}`).join(", ");
-  await db.run(`CREATE OR REPLACE TABLE ws_raw AS SELECT ${cols} FROM read_parquet(${lit(file)})`);
   return names;
 }
 
@@ -190,19 +175,46 @@ export class SheetReader {
   }
 }
 
+/** Parquet reader worker (hyparquet): decodes off the page's main thread, then terminates. */
+export class ParquetReader {
+  static convert(bytes: ArrayBuffer): Promise<{ header: string[]; csv: string; rows: number }> {
+    const w = new Worker(new URL("./parquet.worker.ts", import.meta.url), { type: "module" });
+    return new Promise<{ header: string[]; csv: string; rows: number }>((resolve, reject) => {
+      w.onmessage = (e: MessageEvent<ParquetResponse>) => {
+        const res = e.data;
+        if (res.kind === "error") reject(new IngestError(res.message, res.code));
+        else resolve(res);
+      };
+      w.onerror = () => reject(new IngestError("The Parquet reader stopped unexpectedly (the file may be too large for this browser).", "worker"));
+      w.postMessage({ bytes, maxRows: LIMITS.maxRows }, [bytes]);
+    }).finally(() => w.terminate());
+  }
+}
+
 /** Load CSV or Parquet bytes, or one worksheet's converted rows, into ws_source. */
 export async function loadIntoSource(
   db: SqlEngine,
   kind: FileKind,
-  input: { bytes: Uint8Array } | { sheetCsv: string; header: string[]; sheet: string },
+  input: { bytes: Uint8Array } | { sheetCsv: string; header: string[]; sheet: string | null },
 ): Promise<LoadedSource> {
   await db.run("DROP TABLE IF EXISTS ws_source; DROP TABLE IF EXISTS ws_raw;");
   let names: string[];
   let sheet: string | null = null;
-  const file = kind === "parquet" ? "ws_upload.parquet" : "ws_upload.csv";
-  if ("bytes" in input) {
+  const file = "ws_upload.csv";
+  if ("bytes" in input && kind === "parquet") {
+    // Decoded in this thread (tests, small files); the page uses ParquetReader (a worker).
+    let t: { header: string[]; csv: string };
+    try {
+      t = await parquetToCsv(input.bytes, LIMITS.maxRows);
+    } catch (e) {
+      if (e instanceof ParquetError) throw new IngestError(e.message, e.code);
+      throw e;
+    }
+    await db.registerFile(file, new TextEncoder().encode(t.csv));
+    names = await loadCsv(db, file, t.header);
+  } else if ("bytes" in input) {
     await db.registerFile(file, input.bytes);
-    names = kind === "parquet" ? await loadParquet(db, file) : await loadCsv(db, file, null);
+    names = await loadCsv(db, file, null);
   } else {
     await db.registerFile(file, new TextEncoder().encode(input.sheetCsv));
     names = await loadCsv(db, file, input.header);

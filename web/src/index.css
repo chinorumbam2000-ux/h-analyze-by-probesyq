@@ -1770,4 +1770,321 @@
   .ask-context {
     margin: 0 0 10px;
   }
+
+  .card-subtitle {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+  }
+  .card-subtitle:empty {
+    display: none;
+  }
+  .reason-code {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--color-secondary);
+  }
+
+  /* Executive interpretation (ADR-012) */
+  .indicators {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--color-grid);
+    background: var(--color-page);
+    color: var(--color-secondary);
+    cursor: help;
+  }
+  .indicator-verified {
+    color: #0e3d7e;
+    border-color: #9dc8f7;
+    background: #eef6ff;
+  }
+  .rel-strong {
+    color: #006b14;
+  }
+  .rel-moderate {
+    color: #8a5a00;
+  }
+  .rel-limited {
+    color: #b42324;
+  }
+  .indicator-tip {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 30;
+    width: max-content;
+    max-width: min(320px, 100%);
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: var(--color-ink);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.12s;
+    pointer-events: none;
+  }
+  .indicator:hover .indicator-tip,
+  .indicator:focus .indicator-tip,
+  .indicator:focus-visible .indicator-tip {
+    visibility: visible;
+    opacity: 1;
+  }
+  .btn-interpret {
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--color-accent);
+    background: var(--color-surface);
+    color: var(--color-accent);
+    cursor: pointer;
+  }
+  .btn-interpret[aria-expanded="true"] {
+    background: var(--color-accent-soft);
+    color: #0e3d7e;
+  }
+  .interp-panel {
+    border: 1px solid #9dc8f7;
+    background: #f5faff;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .interp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .interp-close {
+    font: inherit;
+    font-size: 1.1rem;
+    line-height: 1;
+    border: 0;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+  .interp-section h4 {
+    margin: 0 0 2px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #0e3d7e;
+  }
+  .interp-section p,
+  .interp-section ul {
+    margin: 0;
+  }
+  .interp-section ul {
+    padding-left: 18px;
+    list-style: disc;
+  }
+  .interp-foot {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--color-secondary);
+  }
+  .exec-summary {
+    gap: 10px;
+  }
+  .exec-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .exec-scope {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+  }
+  .exec-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .exec-findings {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+  }
+  .exec-findings p {
+    margin: 0;
+  }
+  .exec-finding-head {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary);
+  }
+  .exec-consideration {
+    font-size: 0.85rem;
+    color: #0e3d7e;
+  }
+  .exec-more {
+    font-size: 0.85rem;
+  }
+  .exec-more summary {
+    cursor: pointer;
+    width: fit-content;
+    font-weight: 600;
+  }
+  .exec-caption {
+    caption-side: top;
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+    padding: 4px 0;
+  }
+  .print-view {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    overflow: auto;
+    background: var(--color-page);
+    padding: 16px;
+  }
+  .print-actions {
+    max-width: 820px;
+    margin: 0 auto 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .print-actions input {
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid var(--color-axis);
+    border-radius: 6px;
+    max-width: 480px;
+  }
+  .print-page {
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-grid);
+    border-radius: 8px;
+    padding: 24px 28px;
+    font-size: 0.9rem;
+  }
+  .print-page h1 {
+    margin: 0 0 4px;
+    font-size: 1.4rem;
+  }
+  .print-page h2 {
+    margin: 18px 0 6px;
+    font-size: 1rem;
+    border-bottom: 1px solid var(--color-grid);
+    padding-bottom: 3px;
+  }
+  .print-page ol,
+  .print-page ul {
+    margin: 0;
+    padding-left: 20px;
+    list-style: disc;
+  }
+  .print-page ol {
+    list-style: decimal;
+  }
+  .print-page li {
+    margin-bottom: 4px;
+  }
+  .print-scope {
+    margin: 2px 0;
+    color: var(--color-secondary);
+  }
+  .print-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin: 0;
+  }
+  .print-kpis dt {
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+  }
+  .print-kpis dd {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+  .print-kpis dd.print-detail {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--color-secondary);
+  }
+  .print-figure {
+    margin: 14px 0 0;
+    break-inside: avoid;
+  }
+  .print-figure figcaption {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .print-provenance {
+    margin-top: 20px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-grid);
+    font-size: 0.72rem;
+    color: var(--color-secondary);
+  }
+  @media (max-width: 640px) {
+    .print-page {
+      padding: 16px;
+    }
+  }
+  @media print {
+    body:has(.print-view) #root {
+      display: none;
+    }
+    .print-view {
+      position: static;
+      overflow: visible;
+      padding: 0;
+      background: #fff;
+    }
+    .print-actions {
+      display: none;
+    }
+    .print-page {
+      border: 0;
+      max-width: none;
+      padding: 0;
+    }
+    .print-page section {
+      break-inside: avoid-page;
+    }
+    .print-page {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
 }
