@@ -67,7 +67,7 @@ products:
   # ======================================================================== Executive Overview
   - key: executive_overview
     title: Executive Overview
-    purpose: How long do ED stays and first lab results take in this sample, and how do they compare with the demo targets?
+    purpose: How long do ED stays and first lab results take in this sample, and how do they compare with the illustrative targets?
     visuals:
       - key: kpi_ed_visits
         title: ED visits
@@ -79,7 +79,7 @@ products:
         title: ED length of stay
         visual: kpi
         question: How long does a typical ED stay take, and how long do the slowest 10% take?
-        why: Median and P90 side by side show the typical case and the tail; the chip shows the demo-target status.
+        why: Median and P90 side by side show the typical case and the tail; the chip shows the illustrative-target status.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
                   tat_definition: ED_ARRIVAL_TO_DEPARTURE, compare_to_target: true}
       - key: kpi_lab_volume
@@ -106,13 +106,13 @@ products:
         title: ED LOS by acuity
         visual: column
         question: Do higher-acuity patients stay longer or shorter in the ED?
-        why: Ordered acuity categories; median and P90 as paired columns against the demo target line.
+        why: Ordered acuity categories; median and P90 as paired columns against the illustrative target line.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: ED_ARRIVAL_TO_DEPARTURE, dimensions: [acuity], compare_to_target: true}
       - key: lab_first_by_priority
-        title: First result by priority vs demo target
+        title: First result by priority vs illustrative target
         visual: column
-        question: Do STAT specimens get results faster than routine ones, and does each meet its demo target?
+        question: Do STAT specimens get results faster than routine ones, and does each meet its illustrative target?
         why: Few categories with a target marker per bar; columns compare magnitudes directly.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_priority],
@@ -125,9 +125,9 @@ products:
         request: {metrics: [tat_median_minutes, tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
                   dimensions: [care_unit], order_by: {by: tat_median_minutes, direction: desc}, limit: 10}
       - key: ed_los_target_status
-        title: ED stays by demo-target status
+        title: ED stays by target status
         visual: donut
-        question: What share of eligible ED stays is within, approaching or outside the demo target?
+        question: What share of eligible ED stays is within, approaching or outside the illustrative target?
         why: Every eligible stay has exactly one status, so the slices form a true whole.
         request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
                   dimensions: [target_status]}
@@ -182,7 +182,7 @@ products:
       - key: kpi_ed_los
         title: ED length of stay
         visual: kpi
-        question: How long is a typical stay, how long is the tail, and how many meet the demo target?
+        question: How long is a typical stay, how long is the tail, and how many meet the illustrative target?
         why: Median, P90 and within-target share together, each with its n.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
                   tat_definition: ED_ARRIVAL_TO_DEPARTURE, compare_to_target: true}
@@ -230,14 +230,14 @@ products:
         title: ED milestones
         visual: column
         question: How long until admission, departure after admission, the first lab and the first Pyxis charting?
-        why: Four milestones side by side, each with its own population, n and demo target where one exists.
+        why: Four milestones side by side, each with its own population, n and illustrative target where one exists.
         vary: {tat_definition: [ED_ARRIVAL_TO_ADMISSION, ED_ADMISSION_TO_DEPARTURE,
                                 ED_ARRIVAL_TO_FIRST_LAB_COLLECTION, ED_ARRIVAL_TO_FIRST_PYXIS_MED_CHART]}
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume], compare_to_target: true}
       - key: ed_target_status
-        title: ED stays by demo-target status
+        title: ED stays by target status
         visual: donut
-        question: What share of eligible ED stays is within, approaching or outside the demo target?
+        question: What share of eligible ED stays is within, approaching or outside the illustrative target?
         why: Every eligible stay has exactly one status, so the slices form a true whole.
         slice: false
         request: {metrics: [tat_eligible_volume], tat_definition: ED_ARRIVAL_TO_DEPARTURE,
@@ -272,7 +272,7 @@ products:
       - key: kpi_lab_first
         title: Collection to first result
         visual: kpi
-        question: How long until the first result, and what share meets its priority's demo target?
+        question: How long until the first result, and what share meets its priority's illustrative target?
         why: Median, P90 and within-target share together, each with its n.
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume, tat_within_target_rate],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT}
@@ -280,22 +280,22 @@ products:
         title: First and last result by priority
         visual: column
         question: Do STAT specimens get first and last results faster than routine ones?
-        why: STAT vs ROUTINE columns for both milestones, against each priority's demo target.
+        why: STAT vs ROUTINE columns for both milestones, against each priority's illustrative target.
         vary: {tat_definition: [LAB_COLLECT_TO_FIRST_RESULT, LAB_COLLECT_TO_LAST_RESULT]}
         request: {metrics: [tat_median_minutes, tat_p90_minutes, tat_eligible_volume],
                   dimensions: [lab_priority], compare_to_target: true}
       - key: lab_target_status
-        title: First result by demo-target status
+        title: First result by target status
         visual: donut
-        question: What share of eligible specimens is within, approaching or outside its demo target?
+        question: What share of eligible specimens is within, approaching or outside its illustrative target?
         why: Each eligible specimen has exactly one status, so the slices form a true whole.
         request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
                   dimensions: [target_status]}
       - key: lab_target_status_by_priority
-        title: Demo-target status by priority
+        title: Target status by priority
         visual: stacked_bar
-        question: Within each priority, how are specimens split across demo-target statuses?
-        why: Part-to-whole within each priority; the two priorities have different demo targets.
+        question: Within each priority, how are specimens split across illustrative-target statuses?
+        why: Part-to-whole within each priority; the two priorities have different illustrative targets.
         request: {metrics: [tat_eligible_volume], tat_definition: LAB_COLLECT_TO_FIRST_RESULT,
                   dimensions: [lab_priority, target_status]}
       - key: lab_by_care_unit
@@ -373,8 +373,8 @@ products:
       - key: lab_detail_table
         title: Priority and category detail
         visual: table
-        question: For each priority and category, what are n, median, P90 and the demo-target share?
-        why: Exact numbers with n and demo-target status, for readers who want the detail behind the charts.
+        question: For each priority and category, what are n, median, P90 and the share within illustrative target?
+        why: Exact numbers with n and illustrative-target status, for readers who want the detail behind the charts.
         request: {metrics: [tat_eligible_volume, tat_median_minutes, tat_p90_minutes, tat_within_target_rate],
                   tat_definition: LAB_COLLECT_TO_FIRST_RESULT, dimensions: [lab_priority, lab_category],
                   compare_to_target: true}

@@ -158,7 +158,7 @@ const bundle: PublishedBundle = {
       filter: null,
       query_id: "q_test",
       definition: "ED_ARRIVAL_TO_DEPARTURE",
-      data_tier: "Open MIMIC demo · Illustrative sample",
+      data_tier: "MIMIC-IV Open Sample · Public Analytics",
       quality_context: { eligible: "222", population: "222" },
       limitations: ["Demo sample."],
       evidence: [
@@ -175,7 +175,7 @@ const bundle: PublishedBundle = {
 const data: ComposeData = {
   ask,
   registry,
-  manifest: { data_tier: { label: "Open MIMIC demo · Illustrative sample" } } as unknown as Manifest,
+  manifest: { data_tier: { label: "MIMIC-IV Open Sample · Public Analytics" } } as unknown as Manifest,
   bundles: new Map([["ed_flow/ed_los_by_acuity", hydrateBundle(bundle, registry)]]),
 };
 
@@ -183,7 +183,7 @@ describe("composer disclosure and evidence", () => {
   it("restores per-object context from the compact bundle", () => {
     const e = data.bundles.get("ed_flow/ed_los_by_acuity")!.results[0].evidence[0];
     expect(e.unit).toBe("minutes");
-    expect(e.data_tier).toBe("Open MIMIC demo · Illustrative sample");
+    expect(e.data_tier).toBe("MIMIC-IV Open Sample · Public Analytics");
     expect(e.filters).toEqual({});
   });
 

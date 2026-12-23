@@ -104,13 +104,13 @@ With `compare_to_target: true`, each target-comparable statistic in each row get
 
 - One status rule for rows and aggregates: `within_target` if value ≤ threshold × band; `approaching_target` if ≤ threshold; `outside_target` above; `no_target` when none applies.
 - Segment resolution: a row grouped by (or filtered to exactly one value of) the target's segment dimension uses the segment target; otherwise the definition-wide target; otherwise `no_target`. Lab first-result targets are per priority, so an unsegmented lab median has `no_target`.
-- The result's top-level `target` block lists every target of the definition with provenance and type label ("Demo target (illustrative, not a clinical standard)").
+- The result's top-level `target` block lists every target of the definition with provenance and type label ("Illustrative target (not a clinical standard)").
 
 ## 7. Disclosure and data tiers
 
 | Tier (`data_tier.code`) | Label | Public export |
 |---|---|---|
-| `open_demo` | Open MIMIC demo · Illustrative sample | allowed |
+| `open_demo` | MIMIC-IV Open Sample · Public Analytics | allowed |
 | `synthetic_fixture` | Synthetic test fixture · not real data | allowed (tests) |
 | `credentialed_full` | Credentialed MIMIC-IV · local analysis only | **never** (`not_public`) |
 
@@ -156,7 +156,7 @@ The threshold is an H-Analyze policy ([data-policy.md](data-policy.md)), not a d
   "totals": {"values": {"...": "..."}},
   "truncated": false,
   "target": {"targets": [{"target_code": "DEMO_LAB_FIRST_STAT", "threshold": 60.0, "provenance": "demo_target", "...": "..."}], "rule": "..."},
-  "data_tier": {"code": "open_demo", "label": "Open MIMIC demo · Illustrative sample", "scope_note": "..."},
+  "data_tier": {"code": "open_demo", "label": "MIMIC-IV Open Sample · Public Analytics", "scope_note": "..."},
   "limitations": [{"source": "data_tier", "text": "..."}, {"source": "metric:tat_median_minutes", "text": "Non-additive. ..."}],
   "quality_context": {"available": true, "population": {}, "eligible": {}, "excluded": {}, "exclusion_rate": {},
                       "flagged_eligible": {}, "exclusion_reasons": [{"reason": "point_of_care_like", "value": 1269}],
@@ -188,7 +188,7 @@ The threshold is an H-Analyze policy ([data-policy.md](data-policy.md)), not a d
  "comparison": {"target_code": "DEMO_LAB_FIRST_STAT", "status": "approaching_target", "gap": -1.0, "...": "..."},
  "dimensions": {"lab_priority": "STAT"}, "filters": {}, "sample_size": 5257, "stability": "ok",
  "quality_context": {"population": "11,122", "eligible": "9,202", "excluded": "1,920", "exclusion_rate": "17.3%", "flagged_eligible": "12"},
- "limitations": ["..."], "data_tier": "Open MIMIC demo · Illustrative sample", "source_query_id": "q_74683bef74164a58"}
+ "limitations": ["..."], "data_tier": "MIMIC-IV Open Sample · Public Analytics", "source_query_id": "q_74683bef74164a58"}
 ```
 
 Withheld and missing cells produce no evidence. `unavailable_cells(result)` lists them as `{metric, dimensions, dimension_values, status, display}`, with labels and public status only and no value, n or rank, so a caller can say "ESI 4 is withheld".
@@ -230,7 +230,7 @@ Every rejection is `{"error": {"code", "message", "details"}}`; the CLI exits wi
 ## 12. Examples (CLI, open demo)
 
 ```bash
-# Median and P90 first result by priority, against the demo targets
+# Median and P90 first result by priority, against the illustrative targets
 uv run h-analyze query --metric tat_median_minutes --metric tat_p90_minutes \
     --tat-definition LAB_COLLECT_TO_FIRST_RESULT --by lab_priority --compare-to-target
 # P90 ED length of stay by acuity

@@ -1,10 +1,7 @@
 // Data Quality & Pipeline: lineage and the three source data-quality findings. Every number is read from
 // the snapshot (manifest, registry counts and governed results); the text explains treatment.
 import type { Manifest, ProductPage, Registry, Row, Visual } from "../data/types";
-import { cellText, dimValue } from "../lib/present";
-
-/** Display names of the source datasets recorded in manifest.generated_from (PhysioNet titles). */
-const DATASET_NAMES: Record<string, string> = { mimic_iv_demo: "MIMIC-IV Demo", mimic_iv_ed_demo: "MIMIC-IV-ED Demo" };
+import { cellText, datasetList, dimValue } from "../lib/present";
 
 function visual(page: ProductPage, key: string): Visual | undefined {
   return page.visuals.find((v) => v.key === key);
@@ -22,9 +19,9 @@ export function PipelineLineage({ page, manifest, registry }: { page: ProductPag
   const rel = manifest.pipeline.relations_by_type;
   const src = visual(page, "kpi_source_rows")?.result?.rows[0];
   const rows = (layer: string) => cellText(layerRow(page, layer)?.values.pipeline_relation_rows);
-  const datasets = manifest.generated_from.datasets.map((d) => `${DATASET_NAMES[d.dataset] ?? d.dataset.replaceAll("_", " ")} v${d.version}`).join(", ");
+  const datasets = datasetList(manifest.generated_from.datasets);
   const stages: { name: string; detail: string }[] = [
-    { name: "Open MIMIC Demo", detail: datasets },
+    { name: "MIMIC-IV Open Sample", detail: datasets },
     { name: "Source Acquisition", detail: "Download with bounded retries; SHA-256 checksums verified" },
     { name: "DuckDB Raw", detail: `${num(rel.source)} source tables · ${cellText(src?.values.pipeline_raw_rows)} rows` },
     { name: "dbt Staging", detail: `${rows("staging")} rows · ${cellText(src?.values.pipeline_rows_lost)} rows lost` },

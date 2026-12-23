@@ -49,7 +49,7 @@ starters:
   - Which acuity group has the longest ED LOS?
   - How does lab TAT differ between STAT and ROUTINE?
   - Where does admitted-patient ED time accumulate?
-  - What share of routine labs meet the demo target?
+  - What share of routine labs meet the illustrative target?
   - Which data-quality issues were found?
   - Why can't I analyze weekdays?
   - How are medians calculated?
@@ -74,7 +74,7 @@ intents:
     template: lookup
     evidence: [requested_statistic, sample_size]
     limitations:
-      - Open MIMIC demo sample of ED stays, not hospital-wide performance.
+      - MIMIC-IV open sample of ED stays, not hospital-wide performance.
     interpretation: The median is the typical stay; the P90 shows how long the slowest tenth of stays take.
     visualization: none
     dashboard: {product: ed_flow, visual: kpi_ed_los}
@@ -187,8 +187,8 @@ intents:
 
   - key: ed_los_target
     class: target_performance
-    label: ED length of stay against its demo target
-    example: What share of ED stays meet the demo target?
+    label: ED length of stay against its illustrative target
+    example: What share of ED stays meet the illustrative target?
     match:
       all: [ed, target]
       not: [bottleneck, to_admission, boarding, first_lab_collection, first_pyxis, milestones, lab]
@@ -201,8 +201,8 @@ intents:
     template: target
     evidence: [requested_statistic, sample_size, target]
     limitations:
-      - Demo targets are illustrative, not clinical or regulatory standards.
-    interpretation: The share within target counts eligible stays at or under the demo threshold; the median and P90 statuses compare the typical and slow stays with the same threshold.
+      - Illustrative targets are not clinical or regulatory standards.
+    interpretation: The share within target counts eligible stays at or under the illustrative threshold; the median and P90 statuses compare the typical and slow stays with the same threshold.
     visualization: {product: ed_flow, visual: ed_target_status}
     dashboard: {product: ed_flow, visual: ed_target_status}
 
@@ -251,7 +251,7 @@ intents:
     template: lookup
     evidence: [requested_statistic, sample_size]
     limitations:
-      - The open demo contains a small subset of ED stays.
+      - The public sample contains a small subset of ED stays.
     interpretation: The admitted share sets context for admission-based measures such as boarding.
     visualization: none
     dashboard: {product: ed_flow, visual: kpi_ed_visits}
@@ -506,7 +506,7 @@ intents:
 
   - key: lab_target
     class: target_performance
-    label: Lab first-result turnaround against demo targets
+    label: Lab first-result turnaround against illustrative targets
     example: What percentage of routine lab workflows are within target?
     match:
       all: [lab, target]
@@ -520,15 +520,15 @@ intents:
     template: target
     evidence: [requested_statistic, sample_size, target]
     limitations:
-      - Demo targets are illustrative and differ by priority (STAT and routine have separate thresholds).
-    interpretation: The share within target counts each specimen against its own priority's demo threshold.
+      - Illustrative targets differ by priority (STAT and routine have separate thresholds).
+    interpretation: The share within target counts each specimen against its own priority's illustrative threshold.
     visualization: {product: lab_performance, visual: lab_target_status_by_priority}
     dashboard: {product: lab_performance, visual: lab_target_status_by_priority}
 
   - key: lab_target_status
     class: target_performance
-    label: Which lab groups are outside their demo target
-    example: Which categories are outside the demo target?
+    label: Which lab groups are outside their illustrative target
+    example: Which categories are outside the illustrative target?
     match:
       all: [lab, target]
       any: [[outside, rank, lab_category, compare]]
@@ -542,8 +542,8 @@ intents:
     template: target_status
     evidence: [requested_statistic, sample_size, target]
     limitations:
-      - Demo targets are set per priority; each priority-and-category group is compared with its priority's demo target.
-    interpretation: Groups outside their demo target are where the typical specimen waits longer than the illustrative threshold.
+      - Illustrative targets are set per priority; each priority-and-category group is compared with its priority's target.
+    interpretation: Groups outside their illustrative target are where the typical specimen waits longer than the illustrative threshold.
     visualization: {product: lab_performance, visual: lab_detail_table}
     dashboard: {product: lab_performance, visual: lab_detail_table}
 

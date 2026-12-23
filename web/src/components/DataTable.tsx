@@ -10,7 +10,7 @@ function Cell({ row, m }: { row: Row; m: string }) {
     <td className={isWithheld(c) ? "cell-withheld" : "num"}>
       {cellText(c)}
       {t?.status && (
-        <span className={`ml-1 status-text-${t.status}`} title={`${t.status_label} (demo target ${t.threshold} min)`}>
+        <span className={`ml-1 status-text-${t.status}`} title={`${t.status_label} (illustrative target ${t.threshold} min)`}>
           <span aria-hidden="true">{STATUS_ICON[t.status]}</span>
           <span className="sr-only"> {t.status_label}</span>
         </span>

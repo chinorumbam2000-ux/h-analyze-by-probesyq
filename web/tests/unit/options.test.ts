@@ -18,7 +18,7 @@ describe("chart options", () => {
 
   it("tooltips carry category, metric, value, n, target status and a note", () => {
     const tip = buildChart(acuityVisual(), ctx)!.option.series[0].data[0].tip as string;
-    for (const s of ["ESI 2", "Median TAT", "358.0 min", "n = 97", "Within target", "Demo target 360 min", "eligible workflows"]) {
+    for (const s of ["ESI 2", "Median TAT", "358.0 min", "n = 97", "Within target", "Illustrative target 360 min", "eligible workflows"]) {
       expect(tip).toContain(s);
     }
     const withheldTip = buildChart(acuityVisual(), ctx)!.option.series[0].data[2].tip as string;
@@ -36,10 +36,10 @@ describe("chart options", () => {
     expect(notes).not.toMatch(/No eligible records \(not drawn\):/);
   });
 
-  it("draws the demo target from the snapshot threshold", () => {
+  it("draws the illustrative target from the snapshot threshold", () => {
     const s = buildChart(acuityVisual(), ctx)!.option.series[0];
     expect(s.markLine.data).toEqual([{ yAxis: 360 }]);
-    expect(s.markLine.label.formatter).toBe("Demo target 360 min");
+    expect(s.markLine.label.formatter).toBe("Illustrative target 360 min");
   });
 
   it("highlights the filtered category instead of recomputing", () => {

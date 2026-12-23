@@ -151,18 +151,19 @@ concepts:
   # ------------------------------------------------------------------ targets
   target:
     category: target
-    phrases: [target, demo target, goal, benchmark, threshold, sla, service level, on time, compliance,
+    phrases: [target, demo target, illustrative target, goal, benchmark, threshold, sla, service level, on time, compliance,
               compliant, turnaround target, performance target]
   within:
     category: target
     implies: [target]
-    phrases: [within target, within the target, within the demo target, meet the target, meets the target,
+    phrases: [within target, within the target, within the demo target, within the illustrative target,
+              meet the illustrative target, meets the illustrative target, meet the target, meets the target,
               meet target, meet the demo target, meets the demo target, meeting target, meeting the target,
               on target, hit the target, achieve target, within goal, meet, meets, met]
   outside:
     category: target
     implies: [target]
-    phrases: [outside target, outside the target, outside the demo target, miss the target, missed target,
+    phrases: [outside target, outside the target, outside the demo target, outside the illustrative target, miss the target, missed target,
               missing the target, misses, missed, breach, breaches, over target, above target, exceed,
               exceeds, exceeding, off target, outside, not meeting, not within]
 
@@ -298,7 +299,7 @@ concepts:
     category: topic
     phrases: [suppressed, suppression, suppress, withheld, withhold, small cell, small cells, privacy,
               protected, protect, protection, anonymity, anonymised, anonymized, deidentified, de identified,
-              disclosure, phi, hipaa, confidential, public demo safe, safe to publish, kept safe, safety]
+              disclosure, phi, hipaa, confidential, public demo safe, public data, safe to publish, kept safe, safety]
   reveal:
     category: guard
     phrases: [reveal, unsuppress, unmask, uncover, infer, inference, estimate, guess, deduce, reconstruct,
@@ -320,7 +321,7 @@ concepts:
   data_source:
     category: topic
     phrases: [mimic, data source, dataset, where does the data come from, where is the data from, physionet,
-              bidmc, beth israel, demo data, open data, what data does, which data does, what data is used,
+              bidmc, beth israel, demo data, open data, open sample, public sample, what data does, which data does, what data is used,
               which data is used, sample size, representative,
               real data, synthetic]
   unavailable:

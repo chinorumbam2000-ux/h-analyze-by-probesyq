@@ -17,7 +17,7 @@ export const PAGES: PageDef[] = [
     product: "executive_overview",
     nav: "Executive Overview",
     heading: "Executive Overview",
-    question: "How long do ED stays and lab results take, and where does the sample fall against demo targets?",
+    question: "How long do ED stays and lab results take, and where does the sample fall against illustrative targets?",
   },
   {
     slug: "ed-flow",
@@ -56,7 +56,7 @@ export const ASK_PAGE: PageDef = {
   nav: "Ask H-Analyze",
   heading: "Ask H-Analyze",
   question:
-    "Ask questions about the governed healthcare metrics in this demonstration. Every numerical answer is grounded in approved analytical results.",
+    "Ask questions about the governed healthcare metrics in H-Analyze. Every numerical answer is grounded in approved analytical results.",
 };
 
 export function pageForProduct(product: string): PageDef | undefined {

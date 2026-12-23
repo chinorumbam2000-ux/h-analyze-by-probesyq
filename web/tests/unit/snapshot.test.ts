@@ -14,9 +14,9 @@ const visual = (page: string, key: string) => read<ProductPage>(`products/${page
 const byDim = (r: Result, dim: string, value: string) => r.rows.find((row) => row.dimensions[dim]?.value === value)!;
 
 describe.skipIf(!has)("published snapshot", () => {
-  it("is the open demo tier, aggregate-only and disclosure-audited", () => {
+  it("is the open-sample tier, aggregate-only and disclosure-audited", () => {
     const m = read<Manifest>("manifest.json");
-    expect(m.data_tier.label).toBe("Open MIMIC demo · Illustrative sample");
+    expect(m.data_tier.label).toBe("MIMIC-IV Open Sample · Public Analytics");
     expect(m.contains_row_level_data).toBe(false);
     expect(m.disclosure.audit.result).toBe("passed");
   });

@@ -3,6 +3,16 @@
 // snapshot `value` handed to the chart as-is.
 import type { Cell, DesignTokens, MetricMeta, Registry, Result, Row, Visual } from "../data/types";
 
+/** Official PhysioNet titles of the source datasets recorded in manifest.generated_from. */
+export const DATASET_TITLES: Record<string, string> = {
+  mimic_iv_demo: "MIMIC-IV Clinical Database Demo",
+  mimic_iv_ed_demo: "MIMIC-IV-ED Demo",
+};
+
+export function datasetList(datasets: { dataset: string; version: string }[]): string {
+  return datasets.map((d) => `${DATASET_TITLES[d.dataset] ?? d.dataset.replaceAll("_", " ")} v${d.version}`).join(", ");
+}
+
 export const WITHHELD = "suppressed";
 
 /** Groups named in a status note: the “Not recorded” lab priority group / the “A” and “B” … groups. */

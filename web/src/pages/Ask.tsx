@@ -86,7 +86,7 @@ interface AnswerProps {
 function AnswerCard({ answer, registry, tierLabel, wide, selected, onSelect, onAsk, onGo, disabled }: AnswerProps) {
   const dash = answer.dashboard;
   const page = dash ? pageForProduct(dash.product) : undefined;
-  const eyebrow = answer.kind === "decline" ? "Not available in this demo" : answer.kind === "clarify" ? "Clarification needed" : answer.classLabel;
+  const eyebrow = answer.kind === "decline" ? "Not available" : answer.kind === "clarify" ? "Clarification needed" : answer.classLabel;
   const hasVisual = answer.visual !== null && answer.groups.filter((g) => g.value !== null).length >= (answer.visual === "bars" ? 2 : 1);
   return (
     <div

@@ -134,7 +134,7 @@ dimensions:
     lookup: {relation: main_core.dim_lab_test, join_key: itemid, value: itemid,
              label: lab_test_label, order: lab_test_label}
     limitations:
-      - Many tests have small volumes in the demo; check n before comparing tests.
+      - Many tests have small volumes in the public sample; check n before comparing tests.
 
   - key: care_unit
     label: Care unit at collection

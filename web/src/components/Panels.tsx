@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import type { ReactNode } from "react";
 import type { BuildInfo, Manifest, Registry } from "../data/types";
+import { datasetList } from "../lib/present";
 
 export const REPO_URL = "https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq";
 
@@ -40,15 +41,19 @@ function Methodology({ manifest, registry }: { manifest: Manifest; registry: Reg
       <p>
         <strong>{manifest.data_tier.label}.</strong> {manifest.data_tier.scope_note}
       </p>
-      <p>An interactive analytical demonstration, not a clinical system and not clinical advice.</p>
       <p>
-        Sources:{" "}
-        {manifest.generated_from.datasets.map((d) => `${d.dataset.replaceAll("_", "-")} v${d.version}`).join(", ")} (PhysioNet open-access demo
-        subsets). The credentialed full MIMIC-IV data are never used in this website, its build or its hosting.
+        The public H-Analyze environment uses the openly accessible MIMIC-IV and MIMIC-IV-ED sample datasets. These are real, de-identified
+        healthcare records provided for public access and are used here to run the analytical pipeline and application without requiring access to
+        credentialed MIMIC data. Results describe this public sample and should not be interpreted as hospital-wide performance.
       </p>
+      <p>
+        Sources: {datasetList(manifest.generated_from.datasets)} (PhysioNet, open access). The credentialed full MIMIC-IV data are never used in this
+        website, its build or its hosting.
+      </p>
+      <p>H-Analyze is an operational analytics application, not a clinical system, and gives no clinical advice.</p>
       <h3>How the numbers are made</h3>
       <ul>
-        <li>The build downloads the open demo, verifies SHA-256 checksums, and builds a DuckDB warehouse with dbt (staging, intermediate, facts and dimensions), with data tests.</li>
+        <li>The build downloads the open sample datasets, verifies SHA-256 checksums, and builds a DuckDB warehouse with dbt (staging, intermediate, facts and dimensions), with data tests.</li>
         <li>A governed metric registry defines every metric once. A controlled query engine computes medians and percentiles from eligible detail rows at query time, never from pre-aggregated groups.</li>
         <li>The dashboard reads a static snapshot exported by that engine during the build. The browser receives aggregates only, no rows, and computes nothing.</li>
         <li>Stage means can be decomposed additively. Medians cannot.</li>
@@ -57,7 +62,7 @@ function Methodology({ manifest, registry }: { manifest: Manifest; registry: Reg
       <p>{registry.calendar_rule}</p>
       <h3>Targets</h3>
       <p>
-        Every target here is a <strong>demo target</strong>: an illustrative threshold for the sample, not a clinical, regulatory or hospital standard.
+        Every target here is an <strong>illustrative target</strong>: a threshold for the sample, not a clinical, regulatory or hospital standard.
         Status (within, approaching, outside) is assigned by the governed engine.
       </p>
       <h3>Privacy and disclosure</h3>
@@ -150,7 +155,7 @@ function Proof({ manifest, registry, build }: { manifest: Manifest; registry: Re
       <h3>Stack</h3>
       <p>Python 3.13 · dbt-core + DuckDB · governed metric registry and query engine · React, TypeScript, Vite, Tailwind, ECharts · GitHub Actions · GitHub Pages.</p>
       <p className="text-secondary">
-        A static recruiter demo backed by reproducible governed analytics: there is no live backend; the snapshot is rebuilt from source on every deploy.
+        A static public analytics build backed by reproducible governed analytics: there is no live backend; the snapshot is rebuilt from source on every deploy.
       </p>
     </>
   );

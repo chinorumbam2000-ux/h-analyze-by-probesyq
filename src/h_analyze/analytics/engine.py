@@ -64,10 +64,11 @@ _PARAMETER_ERROR = {"tat_definitions": "unknown_tat_definition", "pathways": "un
 INTERPRETATION_ALLOWED = [
     "Describe this sample, with each value's n and the data tier label.",
     "Compare groups within one result descriptively.",
-    "Compare a statistic with its stated target, naming the target type (demo targets are illustrative).",
+    "Compare a statistic with its stated target, naming the target type "
+    "(illustrative targets are not clinical standards).",
 ]
 INTERPRETATION_NOT_ALLOWED = [
-    "Hospital-wide, population or benchmark claims from a demo or sample tier.",
+    "Hospital-wide, population or benchmark claims from a public-sample tier.",
     "Calendar trends of any kind (patient dates are shifted).",
     "Causal explanations of differences between groups.",
     "Averaging, summing or re-medianing medians or percentiles across groups.",

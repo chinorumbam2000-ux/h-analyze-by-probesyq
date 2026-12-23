@@ -89,7 +89,7 @@ export const LAYOUT: Record<string, PageLayout> = {
     detail: [one("ed_coverage", true)],
     omitted: {
       ed_target_status:
-        "Executive Overview: ED stays by demo-target status (the same governed result); the within-target share is on the ED length of stay figure.",
+        "Executive Overview: ED stays by target status (the same governed result); the within-target share is on the ED length of stay figure.",
     },
     aliases: { ed_target_status: "kpi_ed_los" },
   },
@@ -127,7 +127,7 @@ export const LAYOUT: Record<string, PageLayout> = {
     detail: [one("lab_detail_table", true), one("lab_specimen_context"), one("lab_exclusions")],
     omitted: {
       lab_target_status:
-        "This page: Demo-target status by priority (the same statuses split by priority); the overall within-target share is on the Collection to first result figure.",
+        "This page: Target status by priority (the same statuses split by priority); the overall within-target share is on the Collection to first result figure.",
     },
   },
   workflow_bottlenecks: {

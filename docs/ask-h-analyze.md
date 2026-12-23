@@ -22,10 +22,10 @@ Questions map to **registered intents** (`analytics/ask/intents.yml` and `analyt
 
 | Question class | Examples | Answer form |
 |---|---|---|
-| Metric lookup | What is the median ED length of stay? · What's the P90 ED LOS? | One figure with n and demo-target status; no chart |
+| Metric lookup | What is the median ED length of stay? · What's the P90 ED LOS? | One figure with n and illustrative-target status; no chart |
 | Comparison | Which lab priority has longer turnaround time? · Do ambulance arrivals stay longer than walk-ins? | Ordered groups as bars, with n and status |
 | Ranking | Which care units have the longest lab TAT? · Which lab tests take the longest? | Horizontal bars, top groups, withheld groups listed separately |
-| Target performance | What share of routine labs meet the demo target? · Which categories are outside the demo target? | Share meter or per-group status |
+| Target performance | What share of routine labs meet the illustrative target? · Which categories are outside the illustrative target? | Share meter or per-group status |
 | Distribution | Is ED LOS heavily skewed? · How variable is laboratory TAT? | P10, P25, median, P75 and P90 from the published box plot |
 | Workflow bottleneck | Where does admitted-patient ED time accumulate? · Which stage contributes most to the lab pathway? | Stage split of mean pathway time: "Most measurable elapsed time occurs in …" |
 | Data quality | Which data-quality issues were found? · Were any source rows lost? · How many lab workflows were excluded and why? | Findings, reconciliation, exclusion counts by reason, test counts |
@@ -39,7 +39,7 @@ The page has nine clickable starter questions across ED, lab, bottlenecks, targe
 1. The question resolves to intent `lab_tat_by_priority`, with statistic median and definition collection → first result.
 2. The intent reads the published `lab_performance/lab_first_last_by_priority` result.
 3. On the open demo snapshot the answer is: *Routine has a longer median lab collection to first result available (79.0 min) than STAT (59.0 min).*
-4. It shows both bars with n and demo-target status, the interpretation, the limitation, and a "View this in Laboratory Performance" link.
+4. It shows both bars with n and illustrative-target status, the interpretation, the limitation, and a "View this in Laboratory Performance" link.
 
 The numbers are read from the snapshot at answer time, never written in code or YAML. A rebuilt snapshot changes them automatically.
 
@@ -86,7 +86,7 @@ No SQL and no rows are shown, because none exist on the public site.
 ### Interface
 
 - **Layout.** The conversation is on the left and the evidence panel on the right. Below 1000 px, each answer's evidence collapses under the answer.
-- **Data tier.** The badge "Open MIMIC demo · Illustrative sample" is shown in the conversation and in the evidence.
+- **Data tier.** The badge "MIMIC-IV Open Sample · Public Analytics" is shown in the conversation and in the evidence.
 - **Visuals.** Small visuals are drawn only when they add something. A single figure gets no chart.
   - Comparisons and rankings use bars.
   - Bottlenecks use a stage split.
@@ -110,10 +110,10 @@ An evidence object (`analytics/evidence.py`) is one shown cell of a governed res
 | `dimensions`, `dimension_values` | Group labels and codes (empty for a headline figure) |
 | `filters` | The page-filter slice it came from, if any |
 | `sample_size`, `stability` | n, and whether it is below the display minimum (shown as unstable) |
-| `comparison` | Demo target code, threshold and status when the result compares with a target |
+| `comparison` | Target code, threshold and status when the result compares with a target |
 | `quality_context` | Population, eligible, excluded, exclusion rate and flagged counts of the measure (protected displays) |
 | `limitations` | The result's metric, definition and tier limitations |
-| `data_tier` | "Open MIMIC demo · Illustrative sample" |
+| `data_tier` | "MIMIC-IV Open Sample · Public Analytics" |
 | `source_query_id` | The governed request that produced the published result |
 
 Grounding rules:
@@ -128,7 +128,7 @@ Grounding rules:
 3. **Every placeholder must resolve to a published visual and metric.** The validator checks this against the products.
 4. **Tests pin it.** The golden tests fail if any number in an answer's text is not an evidence display, an n, a target threshold or listed metadata.
 5. **Causality guardrail.**
-   - For comparisons, "why" questions get the observed pattern plus: *"This shows an observed difference in the open MIMIC demo sample. H-Analyze has no staffing, workload or process data, so it cannot say what causes the difference."*
+   - For comparisons, "why" questions get the observed pattern plus: *"This shows an observed difference in the MIMIC-IV open sample. H-Analyze has no staffing, workload or process data, so it cannot say what causes the difference."*
    - Bottlenecks are worded as "Most measurable elapsed time occurs in …".
    - The volume-versus-turnaround scatter carries "Correlation does not establish causation".
    - "Why were rows excluded?" is a data-quality question, not a causal one, and is answered from the exclusion reasons.

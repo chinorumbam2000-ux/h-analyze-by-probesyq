@@ -83,7 +83,7 @@ function Meter({ groups }: { groups: AnswerGroup[] }) {
         <span className="ask-meter-fill" style={{ width: `${Math.min(100, share.value! * 100)}%` }} />
       </div>
       <figcaption>
-        <strong>{share.display}</strong> within the demo target
+        <strong>{share.display}</strong> within the illustrative target
         {share.n !== null && <span className="text-secondary"> · n = {share.n.toLocaleString("en-US")}</span>}
       </figcaption>
     </figure>
@@ -157,7 +157,7 @@ function EvidenceItem({ e, registry }: { e: EvidenceObject; registry: Registry }
           <>
             {" "}
             <StatusText g={{ status: c.status, statusLabel: c.status_label }} />
-            {c.threshold !== null && <span className="text-secondary"> vs demo target {c.threshold.toLocaleString("en-US")} min</span>}
+            {c.threshold !== null && <span className="text-secondary"> vs illustrative target {c.threshold.toLocaleString("en-US")} min</span>}
           </>
         )}
       </p>

@@ -55,7 +55,7 @@ function targetLine(row: Row, metric: string): string | null {
   const t = row.target?.[metric];
   if (!t || !t.status || t.threshold === null) return null;
   const icon = STATUS_ICON[t.status] ?? "";
-  return `${icon} ${t.status_label} · Demo target ${t.threshold} min`;
+  return `${icon} ${t.status_label} · Illustrative target ${t.threshold} min`;
 }
 
 /** Tooltip HTML: category, metric, value, n, target status, limitation note. */
@@ -256,7 +256,7 @@ function barChart(visual: Visual, ctx: ChartContext, horizontal: boolean): Built
     };
   });
 
-  // Demo-target reference: one line when every row shares a threshold, else a marker per category.
+  // Illustrative-target reference: one line when every row shares a threshold, else a marker per category.
   const tm = plotted[0];
   const marks: { value: string; threshold: number; label: string }[] = [];
   if (tm?.target_comparable && !(visual.series && catDim)) {
@@ -272,20 +272,20 @@ function barChart(visual: Visual, ctx: ChartContext, horizontal: boolean): Built
       symbol: "none",
       silent: true,
       lineStyle: { type: "dashed", color: neutral(ctx.tokens, "text"), width: 1 },
-      label: { formatter: `Demo target ${th} min`, color: neutral(ctx.tokens, "text"), fontSize: 10, position: horizontal ? "end" : "insideEndTop" },
+      label: { formatter: `Illustrative target ${th} min`, color: neutral(ctx.tokens, "text"), fontSize: 10, position: horizontal ? "end" : "insideEndTop" },
       data: [horizontal ? { xAxis: th } : { yAxis: th }],
     };
   } else if (marks.length) {
     series.push({
       type: "scatter",
-      name: "Demo target",
+      name: "Illustrative target",
       symbol: "rect",
       symbolSize: horizontal ? [3, 22] : [30, 3],
       itemStyle: { color: neutral(ctx.tokens, "text") },
       z: 5,
       data: marks.map((mk) => {
         const point = horizontal ? [mk.threshold, mk.value] : [mk.value, mk.threshold];
-        return { value: point, tip: `<strong>${esc(mk.value)}</strong><br/>Demo target: ${mk.threshold} min<br/><span class="tt-note">Demo targets are illustrative.</span>` };
+        return { value: point, tip: `<strong>${esc(mk.value)}</strong><br/>Illustrative target: ${mk.threshold} min<br/><span class="tt-note">Not a clinical standard.</span>` };
       }),
     });
   }

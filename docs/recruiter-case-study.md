@@ -2,7 +2,7 @@
 
 **Healthcare Analytics Engineering & Decision Intelligence**: a case study
 
-*Live demo:* [chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/) · *Source:* [github.com/chinorumbam2000-ux/h-analyze-by-probesyq](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq) · *Reading time:* about 4 minutes
+*Live application:* [chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/) · *Source:* [github.com/chinorumbam2000-ux/h-analyze-by-probesyq](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq) · *Reading time:* about 4 minutes
 
 ## Challenge
 
@@ -12,11 +12,11 @@ The challenge was to build an analytics product that answers turnaround-time que
 - one definition per measure;
 - every exclusion accounted for;
 - no number that cannot be traced back;
-- a public demo that never exposes a small group of patients.
+- a public application that never exposes a small group of patients.
 
 ## Solution
 
-H-Analyze is a governed analytics pipeline with a public front end. Real, de-identified emergency department and laboratory data from the open MIMIC demo flows through a tested dbt project into a dimensional model. From there it goes into a registry of governed metrics, and then into disclosure-safe data products. Recruiters, or anyone else, can explore the results in a five-page dashboard, or ask questions in plain English and see the evidence behind every number in the answer.
+H-Analyze is a governed analytics pipeline with a public front end. Real, de-identified emergency department and laboratory data from the MIMIC-IV open sample flows through a tested dbt project into a dimensional model. From there it goes into a registry of governed metrics, and then into disclosure-safe data products. Anyone can explore the results in a five-page dashboard, or ask questions in plain English and see the evidence behind every number in the answer.
 
 It is deliberately an **operational analytics** product. It measures workflow timing and data quality. It does not diagnose, recommend treatment or show individual patients.
 
@@ -27,7 +27,7 @@ Healthcare Data → Validated Acquisition → DuckDB → dbt Transformations →
    → Governed Metrics → Disclosure-Safe Data Products → Interactive Dashboard → Ask H-Analyze
 ```
 
-1. **Acquire.** One command downloads the open MIMIC-IV and MIMIC-IV-ED demo files, verifies them against pinned SHA-256 checksums and rebuilds DuckDB from scratch.
+1. **Acquire.** One command downloads the open MIMIC-IV Clinical Database Demo and MIMIC-IV-ED Demo files, verifies them against pinned SHA-256 checksums and rebuilds DuckDB from scratch.
 2. **Transform.** dbt types and flags every source row, links ED stays to admissions, care units and medication charting, and builds a shared event model.
 3. **Measure.** A single configuration-driven engine computes every turnaround interval, so ED, lab and stage facts all use the same rules.
 4. **Govern.** Every metric, dimension, target and disclosure rule is declared once. A controlled query engine compiles requests from that registry and refuses anything it does not know, including free-form SQL.
@@ -41,7 +41,7 @@ The dbt project follows a layered design:
 - **core:** facts and dimensions;
 - **ops marts:** reconciliation and pipeline status.
 
-Seeds hold the configuration that would otherwise be hard-coded: TAT definitions, populations, workflow stages, demo targets and reason codes.
+Seeds hold the configuration that would otherwise be hard-coded: TAT definitions, populations, workflow stages, illustrative targets and reason codes.
 
 Two choices show the engineering discipline:
 - **Median and P90 are never stored.** They are calculated from eligible detail rows at query time, because percentiles cannot be averaged or summed. A test fails the build if anyone tries to store them.
@@ -49,17 +49,17 @@ Two choices show the engineering discipline:
 
 ## Key Healthcare Metrics
 
-On the 100-patient open demo (illustrative, not a benchmark):
+On the 100-patient public sample (not hospital-wide performance, not a benchmark):
 
 | Measure | Result |
 |---|---|
-| ED length of stay | median 350.5 min, P90 943.2 min (222 stays), approaching the 360-minute demo target |
+| ED length of stay | median 350.5 min, P90 943.2 min (222 stays), approaching the 360-minute illustrative target |
 | Lab collection to first result | median 66 min, P90 173 min (9,202 eligible specimens) |
-| STAT vs routine first result | STAT median 59 min, approaching its 60-minute demo target; routine 79 min, within its 240-minute target |
+| STAT vs routine first result | STAT median 59 min, approaching its 60-minute illustrative target; routine 79 min, within its 240-minute target |
 | Admitted ED pathway | 81% of measurable time before the admission decision, 19% after it (boarding proxy) |
 | Lab pathway | 71% of measurable time waiting for the first result, 29% from first to last result |
 
-Each figure carries its sample size, demo-target status and limitations, wherever it appears.
+Each figure carries its sample size, illustrative-target status and limitations, wherever it appears.
 
 ## Data Quality
 
@@ -95,7 +95,7 @@ It handles follow-ups ("what about P90?"), synonyms and small typos. It also ask
 
 ## Responsible Data Use
 
-- The public site uses only the open MIMIC demo, downloaded from the publisher at build time. No source data is stored in the repository.
+- The public application uses only the open MIMIC-IV sample datasets, downloaded from the publisher at build time. No source data is stored in the repository.
 - The browser receives aggregate tables only: no identifiers, timestamps or patient-level rows.
 - Small groups are withheld. A mathematical audit and an independent scan of the built site confirm that nothing withheld can be recovered.
 - Credentialed MIMIC data stays on the builder's machine and never reaches GitHub, CI, hosting or an AI service.
@@ -122,9 +122,9 @@ The live site's About & technical proof dialog (Technical proof tab) shows the t
 - **Responsible healthcare data handling:** open data, aggregates only, audited small-cell protection.
 - **Software delivery:** reproducible builds, broad automated testing and gated deployment.
 
-## Live Demo
+## Live Application
 
-[chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/). Start on the Executive Overview, then try [Ask H-Analyze](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/#/ask). A [60-second walkthrough](recruiter-demo-script.md) is available.
+[chinorumbam2000-ux.github.io/h-analyze-by-probesyq](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/). Start on the Executive Overview, then try [Ask H-Analyze](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/#/ask). A [60-second walkthrough](h-analyze-walkthrough.md) is available.
 
 ## Source Code
 

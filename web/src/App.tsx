@@ -93,7 +93,7 @@ export default function App() {
       <main id="main" ref={main} className="shell">
         {route.page.slug === "overview" && (
           <p className="intro">
-            Turnaround-time analytics from a tested dbt/DuckDB pipeline and governed metrics, built on real open MIMIC demo data.
+            H-Analyze examines ED and laboratory turnaround times with a tested dbt/DuckDB pipeline and governed metrics, on real de-identified MIMIC-IV data.
           </p>
         )}
         {route.page.slug === ASK_PAGE.slug ? (
@@ -116,7 +116,7 @@ export default function App() {
       <footer className="site-footer">
         <div className="shell">
           <p>
-            {tier.label} · MIMIC-IV and MIMIC-IV-ED demo data, PhysioNet open access ·{" "}
+            {tier.label} · Data: PhysioNet ·{" "}
             <button type="button" className="btn-link" onClick={() => setAbout("method")}>
               Methodology
             </button>{" "}

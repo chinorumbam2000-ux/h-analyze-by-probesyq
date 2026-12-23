@@ -27,7 +27,7 @@ def demo_engine():
 
 def test_registry_valid_on_demo(demo_engine):
     assert warehouse_problems(demo_engine) == []
-    assert demo_engine.data_tier()["label"] == "Open MIMIC demo · Illustrative sample"
+    assert demo_engine.data_tier()["label"] == "MIMIC-IV Open Sample · Public Analytics"
 
 
 def test_demo_lab_first_result_by_priority_with_targets(demo_engine):

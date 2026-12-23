@@ -171,7 +171,7 @@ function words(registry: Registry, metric: string) {
 function targetText(e: EvidenceObject): string | null {
   const c = e.comparison;
   if (!c || !c.target_code || c.threshold === null || c.threshold === undefined) return null;
-  return `Demo target ${c.threshold.toLocaleString("en-US")} min`;
+  return `Illustrative target ${c.threshold.toLocaleString("en-US")} min`;
 }
 
 function groupOf(label: string, e: EvidenceObject): AnswerGroup {
@@ -242,12 +242,12 @@ function withheldFor(ctx: Ctx, r: BundleResult, metric: string) {
   return u;
 }
 
-/** ", within the 120 min demo target" (status and threshold from the evidence object). */
+/** ", within the 120 min illustrative target" (status and threshold from the evidence object). */
 function targetClause(e: EvidenceObject): string {
   const c = e.comparison;
   if (!c?.target_code || !c.status_label || c.threshold === null || c.threshold === undefined) return "";
   const word = c.status_label.toLowerCase().replace(/\s*target$/, "");
-  return `, ${word} the ${c.threshold.toLocaleString("en-US")} min demo target`;
+  return `, ${word} the ${c.threshold.toLocaleString("en-US")} min illustrative target`;
 }
 
 function lookupHeadline(ctx: Ctx, e: EvidenceObject, subj: string, scope: string, against?: EvidenceObject): string {
@@ -518,15 +518,15 @@ function tplTarget(ctx: Ctx): Partial {
   const chosen = interp.statistic !== "share" ? headlineItem(r, stats[interp.statistic]) : undefined;
   let headline: string;
   if (chosen && chosen.comparison?.target_code) {
-    headline = `The ${subject(data.registry, chosen.metric, def)}${forFilter(r)} (${chosen.display}) is ${(chosen.comparison.status_label ?? "").toLowerCase()} against its demo target.`;
+    headline = `The ${subject(data.registry, chosen.metric, def)}${forFilter(r)} (${chosen.display}) is ${(chosen.comparison.status_label ?? "").toLowerCase()} against its illustrative target.`;
   } else if (share) {
-    headline = `${share.display} of eligible ${pop}${forFilter(r)} were within ${def?.startsWith("LAB_") ? "their priority's" : "the"} demo target (n = ${fmtN(share.sample_size)}).`;
+    headline = `${share.display} of eligible ${pop}${forFilter(r)} were within ${def?.startsWith("LAB_") ? "their priority's" : "the"} illustrative target (n = ${fmtN(share.sample_size)}).`;
   } else {
     const u = headlineUnavailable(r, stats.share);
     return withheldAnswer(ctx, r.filter?.label ?? "this view", u?.status ?? "no_data");
   }
   if (groups.some((g) => !g.status) && def?.startsWith("LAB_") && !r.filter) {
-    points.push("Lab demo targets are set per priority, so the overall median has no single target; ask about STAT or routine for a target status.");
+    points.push("Lab illustrative targets are set per priority, so the overall median has no single target; ask about STAT or routine for a target status.");
   }
   return { headline, groups, points };
 }
@@ -545,8 +545,8 @@ function tplTargetStatus(ctx: Ctx): Partial {
   const groups = rows.map((e) => groupOf(rowLabel(e.dimensions, order), e));
   const what = want === "outside_target" ? "outside" : "within";
   const headline = hits.length
-    ? `${what === "outside" ? "Outside" : "Within"} their demo target on the ${subject(data.registry, ctx.metric, r.definition)}: ${hits.map((e) => rowLabel(e.dimensions, order)).join(", ")}.`
-    : `No shown group is ${what} its demo target on the ${subject(data.registry, ctx.metric, r.definition)}.`;
+    ? `${what === "outside" ? "Outside" : "Within"} their illustrative target on the ${subject(data.registry, ctx.metric, r.definition)}: ${hits.map((e) => rowLabel(e.dimensions, order)).join(", ")}.`
+    : `No shown group is ${what} its illustrative target on the ${subject(data.registry, ctx.metric, r.definition)}.`;
   return { headline, groups, points: [] };
 }
 
@@ -725,7 +725,7 @@ function metaValue(key: string, data: ComposeData): { value: string; label: stri
           return `${name}${seg}: ${t.threshold.toLocaleString("en-US")} min`;
         })
         .join("; "),
-      "Demo targets",
+      "Illustrative targets",
       "registry.json",
     ],
     tat_definitions: [

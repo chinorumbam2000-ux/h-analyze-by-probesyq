@@ -20,8 +20,8 @@ The model behind it is described in [ADR-006](adr/ADR-006-analytical-model.md). 
 5. **No calendar analysis.** No date, weekday, week, month, quarter, season or year grouping, filter or trend on MIMIC data (ADR-002). The engine rejects any such request with `calendar_analysis_unavailable`. The only time dimensions are hour of day, shift and part of day.
 6. **Small-n display rule** (enforced by the engine): a median or mean needs n ≥ 10 and a P90 needs n ≥ 30 (`min_n_display`). Internal results below it are flagged `below_display_min_n`; public results withhold the value.
 7. **Small-cell rule for public output:** patient-derived cells with 1 to 10 records are withheld, further cells are withheld so that none can be recovered by subtraction, and every withheld cell reads "Suppressed" ([data-policy.md](data-policy.md), [ADR-008](adr/ADR-008-public-disclosure-control.md)).
-8. **Targets are labelled.** A `demo_target` is shown as "Demo target". It is illustrative and has no clinical or regulatory standing.
-9. **Every number carries its tier.** Every result carries `data_tier` with its label ("Open MIMIC demo · Illustrative sample"). Demo values describe a 100-patient open sample, not BIDMC operations.
+8. **Targets are labelled.** A `demo_target` is shown as "Illustrative target". It is illustrative and has no clinical or regulatory standing.
+9. **Every number carries its tier.** Every result carries `data_tier` with its label ("MIMIC-IV Open Sample · Public Analytics"). Public-sample values describe a 100-patient open sample, not BIDMC operations.
 
 ---
 
@@ -62,7 +62,7 @@ A dimension applies to a metric only where the registry says so: its source must
 | `disposition` | ED disposition | `fct_turnaround_times`, `fct_ed_visits` | workflow types ED_VISIT; not population ED_STAYS_ADMITTED_WITH_LINKED_ADMISSION | `main_core.dim_disposition` | yes | Not offered for admitted-population definitions, where every row is ADMITTED. |
 | `lab_priority` | Lab priority | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `main_core.dim_lab_priority` | yes | - |
 | `lab_category` | Lab category | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | distinct values of the source column | yes | A specimen carrying tests of several categories takes its lowest-sorting category. |
-| `lab_test` | Lab test | `fct_turnaround_times`, `fct_lab_results` | workflow types LAB_RESULT | `main_core.dim_lab_test` | yes | Many tests have small volumes in the demo; check n before comparing tests. |
+| `lab_test` | Lab test | `fct_turnaround_times`, `fct_lab_results` | workflow types LAB_RESULT | `main_core.dim_lab_test` | yes | Many tests have small volumes in the public sample; check n before comparing tests. |
 | `care_unit` | Care unit at collection | `fct_turnaround_times`, `fct_workflow_stage_durations`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `main_core.dim_care_unit` | yes | Attribution by time window. UNATTRIBUTED, AMBIGUOUS and UNNAMED are explicit members. Location at collection, not the ordering or performing department. |
 | `ed_attribution` | ED attribution | `fct_turnaround_times`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `attributed`, `no_matching_ed_stay`, `ambiguous_stay_match` | yes | - |
 | `care_unit_attribution` | Care-unit attribution | `fct_turnaround_times`, `fct_lab_specimens`, `fct_lab_results` | workflow types LAB_SPECIMEN, LAB_RESULT | `attributed`, `no_matching_transfer`, `ambiguous_care_unit_match` | yes | - |
@@ -124,7 +124,7 @@ Metric types are a closed set: **count**, **distribution** (median, P10/P25/P75/
 - **`tat_p75_minutes`**: Upper quartile of eligible durations (box-plot box). *Excludes:* Non-eligible rows. *Limitations:* Non-additive.
 - **`tat_mean_minutes`**: Average duration of eligible workflows. *Excludes:* Non-eligible rows. *Limitations:* Skewed by long tails. Shown beside the median, never instead of it. *Notes:* comparable with targets.
 - **`tat_total_minutes`**: Sum of eligible durations. Additive across groups of the same definition. *Excludes:* Non-eligible rows. *Limitations:* Scales with volume; compare shares or means, not raw totals, across groups of different size.
-- **`tat_within_target_rate`**: Share of eligible workflows at or below the applicable target (row-level, segment-aware). *Excludes:* Non-eligible rows; rows with no applicable target. *Limitations:* All current targets are demo targets (illustrative).
+- **`tat_within_target_rate`**: Share of eligible workflows at or below the applicable target (row-level, segment-aware). *Excludes:* Non-eligible rows; rows with no applicable target. *Limitations:* All current targets are illustrative targets, not clinical standards.
 
 #### Source `main_core.fct_workflow_stage_durations` (one row per pathway workflow x stage; requires `pathway`)
 
@@ -170,7 +170,7 @@ Metric types are a closed set: **count**, **distribution** (median, P10/P25/P75/
 
 - **`lab_specimen_volume`**: Lab specimens collected. *Excludes:* None. *Limitations:* No result values are modelled (minimisation).
 - **`lab_result_completeness_rate`**: Share of specimens whose every result has an availability time (storetime). *Excludes:* None. *Limitations:* A missing storetime may mean a cancelled or never-stored result; the source does not say which.
-- **`lab_point_of_care_like_share`**: Share of specimens in categories excluded from central-lab TAT (Blood Gas). *Excludes:* None. *Limitations:* Category-based inference (NULL priority, about 2-minute results in the demo), not a documented POC flag.
+- **`lab_point_of_care_like_share`**: Share of specimens in categories excluded from central-lab TAT (Blood Gas). *Excludes:* None. *Limitations:* Category-based inference (NULL priority, about 2-minute results in the public sample), not a documented POC flag.
 - **`lab_care_unit_attribution_rate`**: Share of specimens attributed to exactly one care unit (transfers interval). *Excludes:* None. *Limitations:* Differs by design from ED attribution and can disagree at a boundary (ADR-006).
 - **`lab_ed_attribution_rate`**: Share of specimens attributed to exactly one ED stay (stay window). *Excludes:* None. *Limitations:* Differs by design from care-unit attribution (ADR-006).
 
@@ -255,13 +255,13 @@ A specific segment overrides `all`. One governed status rule ([`targets.py`](../
 
 | Target | Definition | Segment | Threshold | Type | Demo share within |
 |---|---|---|---|---|---|
-| `DEMO_ED_LOS` | ED length of stay | all | 360 min | Demo target | 51.4% (n = 222) |
-| `DEMO_ED_ADMISSION_TO_DEPARTURE` | admission → departure | all | 120 min | Demo target | 84.7% (n = 150) |
-| `DEMO_ED_FIRST_LAB` | arrival → first lab | all | 60 min | Demo target | 55.2% (n = 203) |
-| `DEMO_LAB_FIRST_STAT` | collection → first result | STAT | 60 min | Demo target | 52.5% (n = 5,257) |
-| `DEMO_LAB_FIRST_ROUTINE` | collection → first result | ROUTINE | 240 min | Demo target | 87.1% (n = 3,945) |
+| `DEMO_ED_LOS` | ED length of stay | all | 360 min | Illustrative target | 51.4% (n = 222) |
+| `DEMO_ED_ADMISSION_TO_DEPARTURE` | admission → departure | all | 120 min | Illustrative target | 84.7% (n = 150) |
+| `DEMO_ED_FIRST_LAB` | arrival → first lab | all | 60 min | Illustrative target | 55.2% (n = 203) |
+| `DEMO_LAB_FIRST_STAT` | collection → first result | STAT | 60 min | Illustrative target | 52.5% (n = 5,257) |
+| `DEMO_LAB_FIRST_ROUTINE` | collection → first result | ROUTINE | 240 min | Illustrative target | 87.1% (n = 3,945) |
 
-These are **illustrative demo targets**. They are not BIDMC targets, and not clinical or regulatory standards. Replacing one with a real standard requires `target_type = cited_standard` and a citation.
+These are **illustrative targets**. They are not BIDMC targets, and not clinical or regulatory standards. Replacing one with a real standard requires `target_type = cited_standard` and a citation.
 
 ---
 

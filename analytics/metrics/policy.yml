@@ -6,10 +6,11 @@ version: 1
 # Every result carries the tier of the build it came from (the facts' data_tier column).
 data_tiers:
   open_demo:
-    label: "Open MIMIC demo · Illustrative sample"
+    label: "MIMIC-IV Open Sample · Public Analytics"
     scope_note: >-
-      Computed from the open MIMIC-IV / MIMIC-IV-ED demo subsets (100 patients). An
-      illustrative sample: not hospital-wide performance, not a benchmark, not clinical advice.
+      Computed from the openly accessible MIMIC-IV Clinical Database Demo and MIMIC-IV-ED Demo
+      datasets (100 patients). Results describe this public sample: not hospital-wide performance,
+      not a benchmark, not clinical advice.
     public_export_allowed: true
   synthetic_fixture:
     label: "Synthetic test fixture · not real data"
@@ -70,7 +71,7 @@ targets:
     outside_target: Outside target
     no_target: No target
   target_type_labels:
-    demo_target: Demo target (illustrative, not a clinical standard)
+    demo_target: Illustrative target (not a clinical standard)
     cited_standard: Cited standard
   # Segment dimension names used in seed_tat_targets.segment_dimension, mapped to dimension keys.
   segment_dimensions:

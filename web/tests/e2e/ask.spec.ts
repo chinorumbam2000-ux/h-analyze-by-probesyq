@@ -46,7 +46,7 @@ test("loads from the navigation with title, subtitle, tier and starters, without
   await page.getByRole("navigation", { name: "Dashboard pages" }).getByRole("link", { name: "Ask H-Analyze" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask H-Analyze");
   await expect(page.getByText("Every numerical answer is grounded in approved analytical results.")).toBeVisible();
-  await expect(page.getByTestId("ask-tier")).toHaveText("Open MIMIC demo · Illustrative sample");
+  await expect(page.getByTestId("ask-tier")).toHaveText("MIMIC-IV Open Sample · Public Analytics");
   const starters = page.getByTestId("ask-starters").getByRole("button");
   await expect(starters.first()).toBeVisible(); // starters render once the registry has loaded
   // Six starters first; the rest are one click away.
@@ -75,7 +75,7 @@ test("a starter answers with governed medians, a chart and evidence", async ({ p
   const ev = await evidence(page);
   await expect(ev.getByTestId("evidence-item")).toHaveCount(2);
   await expect(ev).toContainText("n = 3,945");
-  await expect(ev).toContainText("Open MIMIC demo · Illustrative sample");
+  await expect(ev).toContainText("MIMIC-IV Open Sample · Public Analytics");
   await expect(ev.getByTestId("interpretation-log")).toContainText("tat_median_minutes");
   await expect(ev).not.toContainText(/SELECT\s|FROM\s+\w+\.|subject_id|hadm_id/i);
   expect(errors).toEqual([]);
@@ -98,7 +98,7 @@ test("ED, lab, bottleneck, data-quality and methodology questions are answered",
   await openAsk(page);
   let a = await ask(page, "Which acuity group has the longest ED LOS?");
   await expect(a.getByTestId("ask-headline")).toContainText("ESI 3");
-  a = await ask(page, "What share of routine labs meet the demo target?");
+  a = await ask(page, "What share of routine labs meet the illustrative target?");
   await expect(a.getByTestId("ask-headline")).toContainText("87.1%");
   a = await ask(page, "Where does admitted-patient ED time accumulate?");
   await expect(a.getByTestId("ask-headline")).toContainText("Most measurable elapsed time");

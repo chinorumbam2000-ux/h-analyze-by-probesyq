@@ -1,12 +1,12 @@
-# H-Analyze: 60-second demo script
+# H-Analyze 60-Second Walkthrough
 
-A spoken walkthrough of the live site, about 150 words at a natural pace. It moves from **data engineering → analytics → decision support** and does not try to show every chart.
+A spoken walkthrough of the live application, about 150 words at a natural pace. It moves from **data engineering → analytics → decision support** and does not try to show every chart.
 
-**Before you start:** open [the live site](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/) on the Executive Overview in a desktop browser, with [the repository](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq) ready in a second tab.
+**Before you start:** open [the live application](https://chinorumbam2000-ux.github.io/h-analyze-by-probesyq/) on the Executive Overview in a desktop browser, with [the repository](https://github.com/chinorumbam2000-ux/h-analyze-by-probesyq) ready in a second tab.
 
 | Time | On screen | Say |
 |---|---|---|
-| **0–10 s** | Executive Overview, top of page; point at the **Open MIMIC demo · Illustrative sample** label | "This is H-Analyze, a healthcare analytics engineering project I built on real, de-identified emergency and lab data from the open MIMIC demo." |
+| **0–10 s** | Executive Overview, top of page; point at the **MIMIC-IV Open Sample · Public Analytics** label | "This is H-Analyze, a healthcare analytics application I built on real, de-identified emergency and lab data from the MIMIC-IV open sample." |
 | **10–20 s** | Scroll to the four headline figures and the target-status donut | "The overview gives the headline turnaround times: a median ED stay of about six hours, and lab results in about an hour, each against an illustrative target." |
 | **20–30 s** | Laboratory Performance; hover over the STAT and routine bars, then click **STAT** to filter the page | "Here, STAT specimens come back faster than routine ones. Medians and P90s are calculated from detail rows, and clicking a group filters every view on the page." |
 | **30–40 s** | Data Quality & Pipeline; the reconciliation card, then the three findings | "Every source row is reconciled, and real data-quality problems, like admission ids that don't match the disposition, are flagged and counted, not quietly cleaned." |
@@ -21,6 +21,6 @@ A spoken walkthrough of the live site, about 150 words at a natural pace. It mov
 
 ## Points to make if asked
 
-- **Is this a clinical tool?** No. It is operational analytics on an illustrative 100-patient sample: no diagnosis, no treatment advice, no patient-level data.
+- **Is this a clinical tool?** No. It is operational analytics on a public 100-patient sample: no diagnosis, no treatment advice, no patient-level data.
 - **Does Ask use an LLM?** No. It maps questions to registered intents with a deterministic parser and answers only from published, disclosure-controlled results.
 - **Is it reproducible?** Yes. One command downloads the open data, verifies the checksums and rebuilds everything, and CI does this on every push.

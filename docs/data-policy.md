@@ -55,7 +55,7 @@ PhysioNet's current guidance (2025-09-24) requires zero data retention by third-
 - **Ask H-Analyze (Phase 6, [ADR-010](adr/ADR-010-ask-h-analyze.md)) sends nothing to any model.** It is a deterministic question layer in the browser. It reads only the published open-demo snapshot: the intent registry and evidence objects that the export takes from the same disclosure-protected results as the dashboard. It has no access to rows, writes no SQL, stores no conversation (memory only, cleared on refresh) and needs no key or server.
 - Ask H-Analyze cannot reveal a withheld cell. A withheld or empty cell yields no evidence object, only its label and public status. Withheld groups are never ranked. The public-safety scan cross-checks every evidence object against a shown published cell.
 - A future AI layer may work only on **approved aggregate query results, governed metrics and safe analytical summaries**, behind a server that holds any key, with its output validated against the intent registry. It has no access to raw tables and does not generate free-form SQL against credentialed data.
-- The public recruiter demo's question layer runs on the **open-demo** analytical layer only.
+- The public application's question layer runs on the **open-demo** analytical layer only.
 - AI on any credentialed-tier output is disabled until an ADR documents a configuration that meets the guidance.
 
 ## Attribution (ODbL §4.3)

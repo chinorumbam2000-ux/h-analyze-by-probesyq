@@ -24,7 +24,7 @@ intents:
       not: [handling, exclusion, pyxis, admission_link, negative, outside_window, pipeline_tests]
     template: knowledge
     answer: >-
-      The tested pipeline surfaced three real data-quality findings in the open MIMIC demo. Each is kept
+      The tested pipeline surfaced three real data-quality findings in the MIMIC-IV open sample. Each is kept
       visible, flagged or excluded with a reason code, and counted; none is fixed by excluding data more broadly.
     points:
       - "Admission link vs disposition: {ev:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} of {n:data_quality/finding_ed_flags:ed_hadm_disposition_mismatch_rate} ED stays that carry a hospital admission id do not have an ADMITTED disposition (mostly observation stays). Flagged and kept as recorded."
@@ -236,7 +236,7 @@ intents:
       not: [pipeline_tests, pass_fail, reconcile, governance]
     template: knowledge
     answer: >-
-      Open MIMIC demo files are downloaded with checksum verification, loaded into DuckDB, and transformed by dbt
+      The open MIMIC-IV sample files are downloaded with checksum verification, loaded into DuckDB, and transformed by dbt
       through raw, staging, intermediate, core and ops layers into tested facts and marts.
     points:
       - "Build: {meta:models} dbt models, {meta:seeds} seeds and {meta:sources} sources; {meta:dbt_tests_passed} tests passed, {meta:dbt_tests_warned} warned, {meta:dbt_tests_failed} failed."
@@ -249,8 +249,8 @@ intents:
 
   - key: method_disclosure
     class: methodology
-    label: How the public demo is protected
-    example: How is the public demo protected?
+    label: How the public data is protected
+    example: How is the public data protected?
     match:
       any: [[disclosure]]
       not: [reveal]
@@ -264,7 +264,7 @@ intents:
       - Every withheld cell reads the same way, whatever the reason, and carries no hidden number; withheld groups are kept out of rankings.
       - Ask H-Analyze reads the same protected results, so it cannot reveal, approximate or rank a withheld value.
       - An independent scan of the built site checks for identifier fields, dates and small counts before deployment.
-    interpretation: Small-cell and complementary suppression keep the open demo safe to publish while the shown numbers stay exact.
+    interpretation: Small-cell and complementary suppression keep the public sample safe to publish while the shown numbers stay exact.
     limitation: Whole-definition exclusion accounting is shown exactly, including small counts, because it describes pipeline processing rather than a patient group.
     sources: [docs/adr/ADR-008-public-disclosure-control.md, docs/data-policy.md]
     visualization: none
@@ -272,15 +272,15 @@ intents:
 
   - key: method_targets
     class: methodology
-    label: What the demo targets are
-    example: What are the demo targets?
+    label: What the illustrative targets are
+    example: What are the illustrative targets?
     match:
       all: [target]
       not: [ed, lab, outside, within, share]
     template: knowledge
     answer: >-
-      Demo targets are illustrative thresholds for showing target logic; they are not clinical or regulatory
-      standards. Current demo targets: {meta:targets}.
+      Illustrative targets are thresholds for showing target logic; they are not clinical or regulatory
+      standards. Current illustrative targets: {meta:targets}.
     points:
       - Targets are governed in a seed table with provenance; the engine assigns within, approaching or outside status, never the browser.
       - Lab targets differ by priority, so each specimen is compared with its own priority's threshold.
@@ -335,10 +335,10 @@ intents:
       any: [[unavailable]]
     template: knowledge
     answer: >-
-      Some analyses are deliberately unavailable in this open demo.
+      Some analyses are deliberately unavailable in the public analytics environment.
     points:
       - "Calendar trends: weekday, month, year and previous-period comparisons (MIMIC dates are shifted)."
-      - "Patient-level drill-down: the public demo publishes aggregates only."
+      - "Patient-level drill-down: the public application publishes aggregates only."
       - "Withheld groups: cells under the small-cell policy, and cells withheld to protect them."
       - "Stages the source does not record: order, receipt and verification times for labs."
       - "Outcomes, cost, staffing and diagnoses: no governed metrics exist for them."
@@ -350,18 +350,18 @@ intents:
 
   - key: method_data_source
     class: methodology
-    label: What data this demo uses
-    example: What data does this demo use?
+    label: What data H-Analyze uses
+    example: What data does H-Analyze use?
     match:
       any: [[data_source]]
     template: knowledge
     answer: >-
-      This demo uses the open MIMIC-IV and MIMIC-IV-ED demo subsets from PhysioNet: real, de-identified records of a
-      small sample of patients. Tier: {meta:tier_label}.
+      The public H-Analyze environment uses the openly accessible MIMIC-IV Clinical Database Demo and MIMIC-IV-ED Demo
+      datasets from PhysioNet: real, de-identified records of a small sample of patients. Tier: {meta:tier_label}.
     points:
       - "Sample: {ev:ed_flow/kpi_ed_visits:ed_visit_volume} ED stays and {ev:lab_performance/kpi_lab_volume:lab_specimen_volume} lab specimens."
-      - Results are illustrative of the method and are not hospital-wide performance; credentialed MIMIC data are never used in the public demo.
-    interpretation: The open demo is large enough to exercise every metric and small enough to publish safely with disclosure control.
+      - Results describe this public sample, not hospital-wide performance; credentialed MIMIC data are never used in the public application.
+    interpretation: The public sample is large enough to exercise every metric and small enough to publish safely with disclosure control.
     sources: [docs/dataset-selection.md, docs/adr/ADR-001-dataset-strategy.md, docs/data-policy.md]
     visualization: none
     dashboard: none
@@ -417,8 +417,8 @@ intents:
       any: [[greeting]]
     template: knowledge
     answer: >-
-      Ask about the governed healthcare metrics in this demo: ED length of stay and milestones, laboratory
-      turnaround, demo-target performance, distributions, workflow bottlenecks, data quality, coverage and methodology.
+      Ask about the governed healthcare metrics in H-Analyze: ED length of stay and milestones, laboratory
+      turnaround, performance against illustrative targets, distributions, workflow bottlenecks, data quality, coverage and methodology.
     points:
       - Compare groups (acuity, lab priority, care unit, lab category, shift, arrival mode, disposition).
       - Ask follow-ups such as "What about P90?" or "And for STAT?".
@@ -450,10 +450,10 @@ intents:
 responses:
   calendar: method_calendar
   clinical: >-
-    H-Analyze is an operational analytics demonstration, not a clinical system: it does not give diagnosis,
-    treatment, medication or patient-level advice. Ask about workflow timing, demo targets, data quality or methodology instead.
+    H-Analyze is an operational analytics application, not a clinical system: it does not give diagnosis,
+    treatment, medication or patient-level advice. Ask about workflow timing, illustrative targets, data quality or methodology instead.
   patient_level: >-
-    The public demo publishes only governed, disclosure-controlled aggregates. There are no patient-level or row-level
+    The public application publishes only governed, disclosure-controlled aggregates. There are no patient-level or row-level
     records, identifiers or timestamps to show, and H-Analyze does not list individual patients or stays.
   sql: >-
     Ask H-Analyze does not run free SQL or generate SQL. Questions are mapped to registered metrics, dimensions and filters
@@ -474,15 +474,15 @@ responses:
   below_display_min_n_groups: >-
     Not shown for {groups}: too few records for a stable estimate of this statistic.
   out_of_scope: >-
-    Ask H-Analyze answers questions about the analytical data and methodology available in this H-Analyze demonstration:
-    ED flow, laboratory turnaround, workflow bottlenecks, demo targets, data quality and how the metrics are built.
+    Ask H-Analyze answers questions about the analytical data and methodology available in H-Analyze:
+    ED flow, laboratory turnaround, workflow bottlenecks, illustrative targets, data quality and how the metrics are built.
   unsupported: >-
-    H-Analyze has no governed metric for {topic} in this demonstration, so it will not estimate one.
+    H-Analyze has no governed metric for {topic}, so it will not estimate one.
   not_understood: >-
     I couldn't match that to a governed metric. Try one of the questions below, or name the measure (for example ED length
     of stay or lab turnaround) and the comparison you want.
   causal: >-
-    This shows an observed difference in the open MIMIC demo sample. H-Analyze has no staffing, workload or process data,
+    This shows an observed difference in the MIMIC-IV open sample. H-Analyze has no staffing, workload or process data,
     so it cannot say what causes the difference.
   mean_note: >-
     H-Analyze reports medians and P90 for durations because they are skewed; means are used only for the additive stage

@@ -31,7 +31,7 @@ test("every page loads with tier, navigation and charts, without console errors"
   for (const p of PAGES) {
     await page.getByRole("navigation", { name: "Dashboard pages" }).getByRole("link", { name: p.nav, exact: true }).click();
     await expect(page.getByTestId(`page-${p.slug}`)).toBeVisible();
-    await expect(page.getByTestId("tier-badge")).toHaveText("Open MIMIC demo · Illustrative sample");
+    await expect(page.getByTestId("tier-badge")).toHaveText("MIMIC-IV Open Sample · Public Analytics");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.nav === "Data Quality & Pipeline" ? "Data Quality & Pipeline" : p.nav);
     if (p.slug !== "data-quality") await expect(page.getByTestId("echart").first()).toBeVisible();
     await expect(page.locator("[data-testid=echart] svg").first()).toBeVisible();
@@ -150,7 +150,8 @@ test("chart table views and dialogs are keyboard reachable", async ({ page }) =>
   await page.getByRole("button", { name: "About & technical proof" }).click();
   const dialog = page.getByRole("dialog");
   await expect(page.getByRole("tab", { name: "Methodology & data" })).toHaveAttribute("aria-selected", "true");
-  await expect(dialog).toContainText("demo target");
+  await expect(dialog).toContainText("illustrative target");
+  await expect(dialog).toContainText("MIMIC-IV Clinical Database Demo");
   await expect(dialog).toContainText("not a clinical system");
   await page.getByRole("tab", { name: "Methodology & data" }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Technical proof" })).toBeFocused();
@@ -164,7 +165,7 @@ test("chart table views and dialogs are keyboard reachable", async ({ page }) =>
 test("data quality page shows lineage and the three findings", async ({ page }) => {
   await open(page, "data-quality");
   const lineage = page.getByTestId("pipeline-lineage");
-  for (const s of ["Open MIMIC Demo", "Source Acquisition", "DuckDB Raw", "dbt Staging", "Intermediate Models", "Facts / Dimensions", "Governed Metrics", "Dashboard Data Products"]) {
+  for (const s of ["MIMIC-IV Open Sample", "Source Acquisition", "DuckDB Raw", "dbt Staging", "Intermediate Models", "Facts / Dimensions", "Governed Metrics", "Dashboard Data Products"]) {
     await expect(lineage).toContainText(s);
   }
   const findings = page.getByTestId("findings");

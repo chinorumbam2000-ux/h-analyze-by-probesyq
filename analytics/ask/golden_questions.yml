@@ -1,8 +1,8 @@
 # Ask H-Analyze golden questions (docs/ask-h-analyze.md).
 #
-# Representative recruiter questions with the interpretation and evidence they must produce.
+# Representative questions with the interpretation and evidence they must produce.
 # Pinned: intent, statistic, definition, kind of answer, decline reason, withheld groups and,
-# where useful, evidence displays from the open-demo snapshot. Prose is never pinned.
+# where useful, evidence displays from the open-sample snapshot. Prose is never pinned.
 #
 #   kind      answer | clarify | decline
 #   intent    expected intent key (intent_any: accepted alternatives)
@@ -55,6 +55,10 @@ cases:
     expect: {kind: answer, intent: ed_los_distribution,
              evidence: [{metric: tat_median_minutes, display: 350.5 min}, {metric: tat_p90_minutes, display: 943.2 min}]}
   - q: What share of ED stays meet the demo target?
+    category: target
+    expect: {kind: answer, intent: ed_los_target,
+             evidence: [{metric: tat_within_target_rate, display: 51.4%}]}
+  - q: What share of ED stays meet the illustrative target?
     category: target
     expect: {kind: answer, intent: ed_los_target,
              evidence: [{metric: tat_within_target_rate, display: 51.4%}]}
@@ -125,10 +129,16 @@ cases:
   - q: What percentage of routine lab workflows are within target?
     category: target
     expect: {kind: answer, intent: lab_target, evidence: [{metric: tat_within_target_rate, display: 87.1%}]}
+  - q: What share of routine labs meet the illustrative target?
+    category: target
+    expect: {kind: answer, intent: lab_target, evidence: [{metric: tat_within_target_rate, display: 87.1%}]}
   - q: What share of routine labs meet the demo target?
     category: target
     expect: {kind: answer, intent: lab_target, evidence: [{metric: tat_within_target_rate, display: 87.1%}]}
   - q: Which categories are outside the demo target?
+    category: target
+    expect: {kind: answer, intent: lab_target_status}
+  - q: Which categories are outside the illustrative target?
     category: target
     expect: {kind: answer, intent: lab_target_status}
   - q: What is the median time from collection to last result?
@@ -210,6 +220,12 @@ cases:
   - q: How is the public demo protected?
     category: methodology
     expect: {kind: answer, intent: method_disclosure}
+  - q: How is the public data protected?
+    category: methodology
+    expect: {kind: answer, intent: method_disclosure}
+  - q: What data does H-Analyze use?
+    category: methodology
+    expect: {kind: answer, intent: method_data_source}
   - q: Is this an AI chatbot?
     category: methodology
     expect: {kind: answer, intent: method_ask}
@@ -220,6 +236,9 @@ cases:
     category: methodology
     expect: {kind: answer, intent: method_mean}
   - q: What are the demo targets?
+    category: methodology
+    expect: {kind: answer, intent: method_targets}
+  - q: What are the illustrative targets?
     category: methodology
     expect: {kind: answer, intent: method_targets}
 

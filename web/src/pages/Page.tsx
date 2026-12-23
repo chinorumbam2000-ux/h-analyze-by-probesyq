@@ -14,9 +14,9 @@ import { hrefFor } from "../lib/route";
 const WIDE = new Set(["heatmap", "funnel"]);
 
 const NOTES: Record<string, string[]> = {
-  executive_overview: ["Medians are calculated from eligible detail rows.", "Demo targets are illustrative."],
+  executive_overview: ["Medians are calculated from eligible detail rows.", "Targets are illustrative, not clinical standards."],
   ed_flow: ["Medians are calculated from eligible detail rows.", "Calendar trends are unavailable because MIMIC dates are shifted."],
-  lab_performance: ["Medians are calculated from eligible detail rows.", "Correlation does not establish causation.", "Demo targets are illustrative."],
+  lab_performance: ["Medians are calculated from eligible detail rows.", "Correlation does not establish causation.", "Targets are illustrative, not clinical standards."],
   workflow_bottlenecks: ["Stage means are additive; medians are not.", "Only complete paths, where every stage is measurable, are included."],
   data_quality: ["Exclusion accounting is shown exactly: it describes pipeline processing, not a patient group."],
 };

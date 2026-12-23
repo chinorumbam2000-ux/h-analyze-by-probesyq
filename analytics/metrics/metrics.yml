@@ -350,7 +350,7 @@ metrics:
     description: Share of eligible workflows at or below the applicable target (row-level, segment-aware).
     exclusions: Non-eligible rows; rows with no applicable target.
     limitations:
-      - All current targets are demo targets (illustrative).
+      - All current targets are illustrative targets, not clinical standards.
     disclosure: patient_derived
     public_demo_allowed: true
 
@@ -562,7 +562,7 @@ metrics:
     description: Share of specimens in categories excluded from central-lab TAT (Blood Gas).
     exclusions: None.
     limitations:
-      - Category-based inference (NULL priority, about 2-minute results in the demo), not a documented POC flag.
+      - Category-based inference (NULL priority, about 2-minute results in the public sample), not a documented POC flag.
     disclosure: patient_derived
     public_demo_allowed: true
 

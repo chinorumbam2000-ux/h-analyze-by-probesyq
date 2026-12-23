@@ -8,7 +8,7 @@ Two ways to feed it, with the same JSON shapes:
 
 | Mode | Source | Used for |
 |---|---|---|
-| **Static snapshot** | `h-analyze export-dashboard` → `generated/dashboard/` (manifest, registry, one file per page) | The public, no-login recruiter demo. No server, no database, no credentials. |
+| **Static snapshot** | `h-analyze export-dashboard` → `generated/dashboard/` (manifest, registry, one file per page) | The public, no-login application. No server, no database, no credentials. |
 | **Live engine** | `AnalyticsEngine.query(request)` behind a thin adapter (later phase) | Local analysis; interactive filters beyond the precomputed ones. |
 
 ---
@@ -18,7 +18,7 @@ Two ways to feed it, with the same JSON shapes:
 Every page, every visual:
 
 1. **A title phrased as the question it answers** (the `question` field of the visual). A visual that cannot name its question is not built.
-2. **The tier banner** on every page, from `data_tier.label`: "Open MIMIC demo · Illustrative sample", with `scope_note` on hover or in a footer. Never "hospital", "BIDMC performance" or "benchmark".
+2. **The tier banner** on every page, from `data_tier.label`: "MIMIC-IV Open Sample · Public Analytics", with `scope_note` on hover or in a footer. Never "hospital", "BIDMC performance" or "benchmark".
 3. **n on every statistic.** Each value cell carries `n`; show it under or beside the value ("66 min · n = 9,202").
 4. **The definition on every TAT visual** (`definition.display_name`, with `known_limitation` one click away). Proxy measures carry their proxy label ("proxy: hospital admission time, not the decision to admit").
 5. **Cell status is rendered, never hidden** (§6): `suppressed` shows "Suppressed" (one form for primary and complementary withholding); `withheld_below_display_min_n` shows "n too small"; `no_data` shows "–".
@@ -34,14 +34,14 @@ The page list is fixed. Each page is one data product. The chart-to-question mat
 
 ### 2.1 Executive Overview (`executive_overview`)
 
-*How long do ED stays and lab results take, and where does the sample fall against demo targets?*
+*How long do ED stays and lab results take, and where does the sample fall against illustrative targets?*
 
 | Section | Content |
 |---|---|
 | Summary | KPI cards: ED visits (+ admitted share), ED LOS median / P90 with target chip, lab specimens (+ complete result sets), lab first-result median / P90 / within-target share |
 | (links) | Compare ED flow · Explore laboratory performance · Ask H-Analyze |
-| Performance | Column: ED LOS by acuity with the demo-target line · Column: lab first result by priority with the STAT and routine demo-target markers |
-| Targets and flow | Donut: ED stays by demo-target status · Stage bar: admitted ED pathway by stage |
+| Performance | Column: ED LOS by acuity with the illustrative-target line · Column: lab first result by priority with the STAT and routine illustrative-target markers |
+| Targets and flow | Donut: ED stays by illustrative-target status · Stage bar: admitted ED pathway by stage |
 
 Not shown here because the same results have their own home: slowest care units, care-unit scatter and the priority × hour heatmap (Laboratory Performance), the lab exclusion KPI and the eligibility table (Data Quality & Pipeline). No previous-period comparison, no "vs last month" deltas: there is no valid period (ADR-002).
 
@@ -66,7 +66,7 @@ The ED target-status donut is the same governed result as the Executive Overview
 | Section | Content |
 |---|---|
 | Summary | KPI cards: specimens (+ complete result sets), collection to first result (median, P90, within-target share) |
-| Performance | Column: **First and last \| First-to-last spread** by priority (toggle) · Stacked bar: demo-target status by priority |
+| Performance | Column: **First and last \| First-to-last spread** by priority (toggle) · Stacked bar: illustrative-target status by priority |
 | Distribution and comparison | **Histogram \| Box plot** of first result (toggle) · Column: first result by **Category \| Shift** (toggle) |
 | Operational patterns | Care units: **Ranking \| Volume vs TAT** (horizontal bar or scatter, toggle; the scatter carries the correlation note) · Horizontal bar: slowest tests · **Result time by hour \| Collections by hour** (heatmap or hour profile, toggle) |
 | More detail | Priority and category detail table · specimen context table · exclusions by reason |
@@ -106,12 +106,12 @@ The three known demo warnings (hadm/disposition mismatch, Pyxis charted outside 
 - **Layout.**
   - Conversation in the main column: question bubbles, answer cards and starter chips (six first; the rest under "More questions to try", and all of them again after the first answer).
   - Evidence panel on the right from 1000 px, sticky. Below 1000 px the evidence collapses under each answer as a disclosure.
-  - The tier badge "Open MIMIC demo · Illustrative sample" and "Session only · cleared on refresh" sit in the conversation bar, with **Clear conversation**.
+  - The tier badge "MIMIC-IV Open Sample · Public Analytics" and "Session only · cleared on refresh" sit in the conversation bar, with **Clear conversation**.
 - **Answer card.**
   - Order: Answer (one sentence) → small visual or figure list → withheld groups (named, not ranked) → points → Interpretation → Limitation(s) → suggested or clarification buttons → "View this in <page>" and "Show evidence".
   - A follow-up is tagged "Follow-up · used the previous question". Typo corrections are shown ("Read as: …").
 - **Small visuals**, only when they add something; a single figure gets none:
-  - comparison and ranking: horizontal bars, with value text, n and demo-target status in words and icon;
+  - comparison and ranking: horizontal bars, with value text, n and illustrative-target status in words and icon;
   - bottleneck: a stage split of mean pathway time with a legend;
   - target share: a meter.
   - Bars use the accent colour; a reference "All records" bar is neutral grey; stage segments use the categorical order with 2 px gaps.
@@ -138,7 +138,7 @@ The forms are a closed set; `visual_rules` in `products.yml` encodes the shape r
 | Form | Use it for | Rules |
 |---|---|---|
 | **KPI card** | One headline statistic | No grouping. Value, n, definition, and a target chip (icon + text + colour) when compared with a target. |
-| **Column** | A few ordered or short categories; grouped columns for 2 series (e.g. first vs last result) | Zero baseline. Target as a labelled reference line ("Demo target 60 min"). Ordinal categories keep their order. |
+| **Column** | A few ordered or short categories; grouped columns for 2 series (e.g. first vs last result) | Zero baseline. Target as a labelled reference line ("Illustrative target 60 min"). Ordinal categories keep their order. |
 | **Horizontal bar** | Rankings and long labels (tests, care units, reasons, measures) | Sorted by the value; top-N stated in the title ("Top 15"); n beside each bar. |
 | **Stacked bar** | Composition within groups that genuinely adds up (counts by status; mean stage minutes) | Counts or additive metrics only (validator-enforced). Never medians or percentiles. 2 px surface gap between segments. |
 | **Donut** | A genuine part-to-whole of one population with ≤ 5 closed categories (target status: within / approaching / outside / excluded / no target) | Count metrics only, closed value lists only (validator-enforced). Never for rankings, durations, long lists or anything over time. Centre label: population n. Equivalent fallback: a single segmented bar. |
@@ -163,34 +163,34 @@ Generated from `analytics/metrics/products.yml` (`uv run h-analyze metrics docs`
 | Page | Visual | Question | Metric(s) | Dimension(s) | Form | Why this form |
 |---|---|---|---|---|---|---|
 | Executive Overview | ED visits | How many ED stays does this sample contain? | `ed_visit_volume`, `ed_admitted_share` | - | kpi | A single headline count; the tier label beside it says it is a sample, not hospital volume. |
-| Executive Overview | ED length of stay | How long does a typical ED stay take, and how long do the slowest 10% take? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `ED_ARRIVAL_TO_DEPARTURE` | - | kpi | Median and P90 side by side show the typical case and the tail; the chip shows the demo-target status. |
+| Executive Overview | ED length of stay | How long does a typical ED stay take, and how long do the slowest 10% take? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `ED_ARRIVAL_TO_DEPARTURE` | - | kpi | Median and P90 side by side show the typical case and the tail; the chip shows the illustrative-target status. |
 | Executive Overview | Lab specimens and results | How many specimens are analysed, and what share has a complete result set? | `lab_specimen_volume`, `lab_result_completeness_rate` | - | kpi | Sets the scale for every lab statistic on the page. |
 | Executive Overview | Lab collection to first result | How long from specimen collection to the first available result? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `LAB_COLLECT_TO_FIRST_RESULT` | - | kpi | Same median/P90 pairing as ED LOS, so both headline TATs read the same way. |
 | Executive Overview | Lab first-result exclusions | How much of the lab population is excluded from the first-result statistics? | `tat_exclusion_rate`, `tat_excluded_volume`, `tat_population_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | - | kpi | An exclusion indicator next to the headline TATs keeps the denominator honest. |
-| Executive Overview | ED LOS by acuity | Do higher-acuity patients stay longer or shorter in the ED? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | acuity | column | Ordered acuity categories; median and P90 as paired columns against the demo target line. |
-| Executive Overview | First result by priority vs demo target | Do STAT specimens get results faster than routine ones, and does each meet its demo target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority | column | Few categories with a target marker per bar; columns compare magnitudes directly. |
+| Executive Overview | ED LOS by acuity | Do higher-acuity patients stay longer or shorter in the ED? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | acuity | column | Ordered acuity categories; median and P90 as paired columns against the illustrative target line. |
+| Executive Overview | First result by priority vs illustrative target | Do STAT specimens get results faster than routine ones, and does each meet its illustrative target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority | column | Few categories with a target marker per bar; columns compare magnitudes directly. |
 | Executive Overview | Slowest care units for first result | Which care units wait longest for a first lab result? | `tat_median_minutes`, `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | care_unit | horizontal_bar | A ranking of many unordered units; horizontal bars keep long names readable, never a pie. |
-| Executive Overview | ED stays by demo-target status | What share of eligible ED stays is within, approaching or outside the demo target? | `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | target_status | donut | Every eligible stay has exactly one status, so the slices form a true whole. |
+| Executive Overview | ED stays by target status | What share of eligible ED stays is within, approaching or outside the illustrative target? | `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | target_status | donut | Every eligible stay has exactly one status, so the slices form a true whole. |
 | Executive Overview | Care-unit volume vs median first result | Do busier care units get first results faster or slower? | `tat_eligible_volume`, `tat_median_minutes` @ `LAB_COLLECT_TO_FIRST_RESULT` | care_unit | scatter | Two measures per unit; a scatter shows the relationship without implying a cause. |
 | Executive Overview | Median first result by priority and collection hour | At which collection hours are first results slowest for each priority? | `tat_median_minutes` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, hour_of_day | heatmap | Priority x hour grid; hour of day survives date shifting, calendar dates do not. |
 | Executive Overview | Admitted ED pathway by stage | For admitted patients, how is ED time split between arrival-to-admission and admission-to-departure? | `stage_mean_minutes`, `stage_share_of_path_time`, `complete_path_volume` @ `ED_ADMITTED_PATHWAY` | workflow_stage | stage_bar | Stage means add up to the mean total over complete paths, so a stage bar is a valid decomposition. |
 | Executive Overview | Eligibility by measure | How much of each measure's population is eligible, and how much is excluded? | `tat_population_volume`, `tat_eligible_volume`, `tat_excluded_volume`, `tat_exclusion_rate` | tat_definition (9 runs) | table | Exact pipeline accounting with denominators; a table is the honest form for audit context. |
 | ED Flow | ED visits | How many ED stays are in this view, and what share was admitted? | `ed_visit_volume`, `ed_admitted_share` | - | kpi | The denominator of every ED statistic on the page. |
-| ED Flow | ED length of stay | How long is a typical stay, how long is the tail, and how many meet the demo target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `ED_ARRIVAL_TO_DEPARTURE` | - | kpi | Median, P90 and within-target share together, each with its n. |
+| ED Flow | ED length of stay | How long is a typical stay, how long is the tail, and how many meet the illustrative target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `ED_ARRIVAL_TO_DEPARTURE` | - | kpi | Median, P90 and within-target share together, each with its n. |
 | ED Flow | ED LOS by acuity | Do higher-acuity patients stay longer or shorter in the ED? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | acuity | column | Ordered acuity categories on the x-axis; median and P90 as paired columns. |
 | ED Flow | ED LOS by arrival mode | Do ambulance arrivals stay longer than walk-ins? | `tat_median_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | arrival_mode | horizontal_bar | Unordered categories with readable labels; sorted by median. |
 | ED Flow | ED LOS by disposition | How does length of stay differ between admitted, discharged and transferred patients? | `tat_median_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | disposition | horizontal_bar | Unordered categories, sorted by median, with n on each bar. |
 | ED Flow | ED LOS distribution | What does the full distribution of ED stays look like? | `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | duration_band | histogram | Shows the skew and long tail that make P90 so much larger than the median; coarse bands suit 222 stays. |
 | ED Flow | ED LOS spread by acuity | How spread out are ED stays within each acuity level? | `tat_p10_minutes`, `tat_p25_minutes`, `tat_median_minutes`, `tat_p75_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | acuity | box_plot | Quartiles and P10/P90 whiskers show spread and skew that a single median hides. |
-| ED Flow | ED milestones | How long until admission, departure after admission, the first lab and the first Pyxis charting? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` | tat_definition (4 runs) | column | Four milestones side by side, each with its own population, n and demo target where one exists. |
-| ED Flow | ED stays by demo-target status | What share of eligible ED stays is within, approaching or outside the demo target? | `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | target_status | donut | Every eligible stay has exactly one status, so the slices form a true whole. |
+| ED Flow | ED milestones | How long until admission, departure after admission, the first lab and the first Pyxis charting? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` | tat_definition (4 runs) | column | Four milestones side by side, each with its own population, n and illustrative target where one exists. |
+| ED Flow | ED stays by target status | What share of eligible ED stays is within, approaching or outside the illustrative target? | `tat_eligible_volume` @ `ED_ARRIVAL_TO_DEPARTURE` | target_status | donut | Every eligible stay has exactly one status, so the slices form a true whole. |
 | ED Flow | Arrivals and admissions by shift | On which shift do patients arrive, and what share is admitted? | `ed_visit_volume`, `ed_admitted_share` | shift | column | Three ordered shifts; hour of day survives date shifting, calendar dates do not. |
 | ED Flow | Milestone coverage | How many stays have a lab collected or a medication charted during the stay? | `ed_visit_volume`, `ed_first_lab_coverage_rate`, `ed_pyxis_chart_coverage_rate`, `ed_admitted_share` | - | table | Coverage explains why milestone populations are smaller than all stays. |
 | Laboratory Performance | Specimens | How many specimens are in this view, and what share has a complete result set? | `lab_specimen_volume`, `lab_result_completeness_rate` | - | kpi | The denominator behind every lab statistic on the page. |
-| Laboratory Performance | Collection to first result | How long until the first result, and what share meets its priority's demo target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `LAB_COLLECT_TO_FIRST_RESULT` | - | kpi | Median, P90 and within-target share together, each with its n. |
-| Laboratory Performance | First and last result by priority | Do STAT specimens get first and last results faster than routine ones? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` | tat_definition (2 runs), lab_priority | column | STAT vs ROUTINE columns for both milestones, against each priority's demo target. |
-| Laboratory Performance | First result by demo-target status | What share of eligible specimens is within, approaching or outside its demo target? | `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | target_status | donut | Each eligible specimen has exactly one status, so the slices form a true whole. |
-| Laboratory Performance | Demo-target status by priority | Within each priority, how are specimens split across demo-target statuses? | `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, target_status | stacked_bar | Part-to-whole within each priority; the two priorities have different demo targets. |
+| Laboratory Performance | Collection to first result | How long until the first result, and what share meets its priority's illustrative target? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume`, `tat_within_target_rate` @ `LAB_COLLECT_TO_FIRST_RESULT` | - | kpi | Median, P90 and within-target share together, each with its n. |
+| Laboratory Performance | First and last result by priority | Do STAT specimens get first and last results faster than routine ones? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` | tat_definition (2 runs), lab_priority | column | STAT vs ROUTINE columns for both milestones, against each priority's illustrative target. |
+| Laboratory Performance | First result by target status | What share of eligible specimens is within, approaching or outside its illustrative target? | `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | target_status | donut | Each eligible specimen has exactly one status, so the slices form a true whole. |
+| Laboratory Performance | Target status by priority | Within each priority, how are specimens split across illustrative-target statuses? | `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, target_status | stacked_bar | Part-to-whole within each priority; the two priorities have different illustrative targets. |
 | Laboratory Performance | First result by care unit | Which care units wait longest for a first result? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | care_unit | horizontal_bar | Many unordered units; sorted horizontal bars with n. Select a unit to see its numbers. |
 | Laboratory Performance | Slowest tests | Which individual tests take longest from collection to result? | `tat_median_minutes`, `tat_eligible_volume` @ `LAB_RESULT_COLLECT_TO_AVAILABLE` | lab_test | horizontal_bar | A ranked list of many categories; horizontal bars with n, never a pie. |
 | Laboratory Performance | Median first result by priority and collection hour | At which collection hours are results slowest for each priority? | `tat_median_minutes` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, hour_of_day | heatmap | Priority x hour grid; hour of day is valid under date shifting. |
@@ -201,7 +201,7 @@ Generated from `analytics/metrics/products.yml` (`uv run h-analyze metrics docs`
 | Laboratory Performance | First result by shift | Are results slower on the night shift? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | shift | column | Three ordered shifts compared directly. |
 | Laboratory Performance | Specimen collections by hour | When are specimens collected? | `lab_specimen_volume` | hour_of_day | hour_profile | A 24-hour volume profile that explains the workload behind the heatmap. |
 | Laboratory Performance | First-to-last result spread | Once the first result is out, how long until the last one, by priority? | `tat_median_minutes`, `tat_p90_minutes`, `tat_eligible_volume` @ `LAB_FIRST_TO_LAST_RESULT` | lab_priority | column | Spread is a distinct measure (often 0), so it gets its own view. |
-| Laboratory Performance | Priority and category detail | For each priority and category, what are n, median, P90 and the demo-target share? | `tat_eligible_volume`, `tat_median_minutes`, `tat_p90_minutes`, `tat_within_target_rate` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, lab_category | table | Exact numbers with n and demo-target status, for readers who want the detail behind the charts. |
+| Laboratory Performance | Priority and category detail | For each priority and category, what are n, median, P90 and the share within illustrative target? | `tat_eligible_volume`, `tat_median_minutes`, `tat_p90_minutes`, `tat_within_target_rate` @ `LAB_COLLECT_TO_FIRST_RESULT` | lab_priority, lab_category | table | Exact numbers with n and illustrative-target status, for readers who want the detail behind the charts. |
 | Laboratory Performance | Specimen context | How complete and how attributable are the specimens behind these statistics? | `lab_specimen_volume`, `lab_result_completeness_rate`, `lab_point_of_care_like_share`, `lab_care_unit_attribution_rate`, `lab_ed_attribution_rate` | - | table | Completeness and attribution rates qualify every lab number above. |
 | Laboratory Performance | Exclusions by reason | Why are specimens excluded from time to first result? | `tat_excluded_volume` @ `LAB_COLLECT_TO_FIRST_RESULT` | exclusion_reason | horizontal_bar | A few reasons ranked by count; whole-definition accounting, shown exactly. |
 | Workflow Bottlenecks | Complete paths | How many workflows have every stage measured? | `complete_path_volume` | pathway (2 runs) | kpi | The denominator of every stage figure on the page. |
@@ -244,7 +244,7 @@ One central token set: `design_tokens` in `products.yml`, exported in `registry.
 
 - **Colour is never the only indicator.** Every status shows its icon and its text label. The amber and green fills are below 3:1 on a white surface by design, so the icon + label pairing is required, not optional; text inside a status fill uses `#0b0b0b` on amber and `#ffffff` otherwise.
 - Status colours are used **only** for target status. A category (acuity, priority, care unit) never uses green, amber or red as an identity colour, so red always means "outside target".
-- Every target carries its type label: all current targets read **"Demo target (illustrative, not a clinical standard)"**.
+- Every target carries its type label: all current targets read **"Illustrative target (not a clinical standard)"**.
 
 ### 5.2 Categories, magnitude and neutrals
 

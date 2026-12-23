@@ -5,7 +5,7 @@ function StatusChip({ status, label, threshold }: { status: string; label: strin
   return (
     <span className={`status-chip status-${status}`}>
       <span aria-hidden="true">{STATUS_ICON[status] ?? ""}</span> {label}
-      {threshold !== null && <span className="text-secondary"> · demo target {threshold} min</span>}
+      {threshold !== null && <span className="text-secondary"> · illustrative target {threshold} min</span>}
     </span>
   );
 }
