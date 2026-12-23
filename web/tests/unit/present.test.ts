@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, nText, plottedMetrics, supportMetric } from "../../src/lib/present";
+import { cellText, groupPhrase, noDataNote, nText, plottedMetrics, supportMetric } from "../../src/lib/present";
 import { acuityResult, ok, withheld } from "./fixtures";
 
 describe("cell presentation", () => {
@@ -17,5 +17,18 @@ describe("cell presentation", () => {
     const r = acuityResult();
     expect(plottedMetrics(r).map((m) => m.key)).toEqual(["tat_median_minutes"]);
     expect(supportMetric(r)?.key).toBe("tat_eligible_volume");
+  });
+});
+
+describe("status notes", () => {
+  it("names one or several groups with their dimension, in plain language", () => {
+    expect(groupPhrase(["Not recorded"], "Lab priority")).toBe("the “Not recorded” lab priority group");
+    expect(groupPhrase(["A", "B", "C"], "Lab category")).toBe("the “A”, “B” and “C” lab category groups");
+    expect(groupPhrase(["X"], "ED disposition")).toBe("the “X” ED disposition group");
+    expect(groupPhrase(["X"], null)).toBe("the “X” group");
+  });
+  it("writes no note when every category has records", () => {
+    expect(noDataNote([], "Lab priority")).toBeNull();
+    expect(noDataNote(["Blood Gas"], "Lab category")).toBe("Not drawn: no eligible records were available for the “Blood Gas” lab category group.");
   });
 });

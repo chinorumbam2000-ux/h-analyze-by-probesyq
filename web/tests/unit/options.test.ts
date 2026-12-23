@@ -26,6 +26,16 @@ describe("chart options", () => {
     expect(withheldTip).not.toMatch(/n = \d/);
   });
 
+  it("names categories with no eligible records in a governed, natural footnote", () => {
+    const v = acuityVisual();
+    const noData = { value: null, n: 0, status: "no_data" as const, display: "–" };
+    v.result!.rows[3].values = { tat_median_minutes: noData, tat_eligible_volume: { ...noData, value: 0, display: "0" } };
+    const withLabels = { ...ctx, registry: { ...registry, dimensions: { acuity: { label: "Triage acuity (ESI)", description: "" } } } };
+    const notes = buildChart(v, withLabels)!.footnotes.join(" ");
+    expect(notes).toContain("Not drawn: no eligible records were available for the “Not recorded” triage acuity (ESI) group.");
+    expect(notes).not.toMatch(/No eligible records \(not drawn\):/);
+  });
+
   it("draws the demo target from the snapshot threshold", () => {
     const s = buildChart(acuityVisual(), ctx)!.option.series[0];
     expect(s.markLine.data).toEqual([{ yAxis: 360 }]);

@@ -220,6 +220,28 @@ describe("composer disclosure and evidence", () => {
     expect(a.steps.join(" ")).toMatch(/no SQL was generated/);
   });
 
+  it("words empty and unstable groups from the governed response states, for any group label", () => {
+    const empty = (code: string, label: string, status: string) => ({ ...withheld(code, label), status, display: "–" });
+    const result = bundle.results[0];
+    const variant: PublishedBundle = {
+      ...bundle,
+      results: [{
+        ...result,
+        unavailable: [...result.unavailable, empty("NA", "Not recorded", "no_data"), empty("UNK", "Unknown", "no_data"),
+          empty("ESI_6", "ESI 6", "withheld_below_display_min_n")],
+      }],
+    };
+    const withEmpty: ComposeData = { ...data, bundles: new Map([["ed_flow/ed_los_by_acuity", hydrateBundle(variant, registry)]]) };
+    const q = "Which acuity group has the longest ED LOS?";
+    const a = compose(q, understand(q), withEmpty);
+    expect(a.points).toContain(ask.responses.no_data_groups.replace("{groups}", "the “Not recorded” and “Unknown” acuity groups"));
+    expect(a.points).toContain("No eligible records were available for the “Not recorded” and “Unknown” acuity groups.");
+    expect(a.points).toContain("Not shown for the “ESI 6” acuity group: too few records for a stable estimate of this statistic.");
+    expect(a.points.join(" ")).not.toMatch(/No eligible records:/);
+    expect(a.groups.map((g) => g.label)).toEqual(["ESI 3", "ESI 2", "ESI 1"]);
+    expect(ungroundedNumbers(a)).toEqual([]);
+  });
+
   it("declines with no evidence and no data read", () => {
     const q = "What medication should this patient receive?";
     const a = compose(q, understand(q), data);

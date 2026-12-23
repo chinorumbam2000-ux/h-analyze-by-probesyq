@@ -464,9 +464,15 @@ responses:
   withheld: >-
     This result is withheld under H-Analyze's public small-cell disclosure policy.
   no_data: >-
-    No eligible records exist for {group} in this measure.
+    No eligible records were available for {group} in this measure.
   below_display_min_n: >-
     {metric} is not shown for {group}: the group is too small for a stable estimate of that statistic.
+  # Notes under a breakdown, for the groups of a given cell status. {groups} reads e.g.
+  # the "Not recorded" lab priority group / the "A" and "B" lab priority groups.
+  no_data_groups: >-
+    No eligible records were available for {groups}.
+  below_display_min_n_groups: >-
+    Not shown for {groups}: too few records for a stable estimate of this statistic.
   out_of_scope: >-
     Ask H-Analyze answers questions about the analytical data and methodology available in this H-Analyze demonstration:
     ED flow, laboratory turnaround, workflow bottlenecks, demo targets, data quality and how the metrics are built.

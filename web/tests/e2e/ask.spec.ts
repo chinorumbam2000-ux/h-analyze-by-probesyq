@@ -65,6 +65,9 @@ test("a starter answers with governed medians, a chart and evidence", async ({ p
   await expect(a.getByTestId("ask-headline")).toContainText("79.0 min");
   await expect(a.getByTestId("ask-headline")).toContainText("59.0 min");
   await expect(a.getByTestId("ask-visual")).toBeVisible();
+  // the empty "Not recorded" priority group is named in the governed no-data sentence
+  await expect(a).toContainText("No eligible records were available for the “Not recorded” lab priority group.");
+  await expect(a).not.toContainText("No eligible records:");
   const ev = await evidence(page);
   await expect(ev.getByTestId("evidence-item")).toHaveCount(2);
   await expect(ev).toContainText("n = 3,945");

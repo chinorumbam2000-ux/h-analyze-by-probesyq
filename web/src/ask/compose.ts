@@ -4,6 +4,7 @@
 // published values, withheld groups are listed by label and never ranked, and no difference,
 // ratio or estimate is formed.
 import type { Manifest, Registry } from "../data/types";
+import { groupPhrase } from "../lib/present";
 import type { ActiveFilter } from "../lib/filters";
 import { normalize } from "./normalize";
 import type { ValueHit } from "./parse";
@@ -443,10 +444,12 @@ function tplBreakdown(ctx: Ctx): Partial {
   }
   const points: string[] = [];
   if (sorted.length > limit) points.push(`Showing ${limit} of ${sorted.length} groups; the chart and dashboard show all of them.`);
+  const dimension = data.registry.dimensions[intent.dimension ?? ""]?.label;
+  const R = data.ask.responses;
   const noData = all.filter((e) => e.status === "no_data").map((e) => e.label);
-  if (noData.length) points.push(`No eligible records: ${noData.join(", ")}.`);
+  if (noData.length) points.push(R.no_data_groups.replace("{groups}", groupPhrase(noData, dimension)));
   const small = all.filter((e) => e.status === "withheld_below_display_min_n").map((e) => e.label);
-  if (small.length) points.push(`Not shown because the group is too small for a stable estimate: ${small.join(", ")}.`);
+  if (small.length) points.push(R.below_display_min_n_groups.replace("{groups}", groupPhrase(small, dimension)));
   return { headline, groups, points };
 }
 

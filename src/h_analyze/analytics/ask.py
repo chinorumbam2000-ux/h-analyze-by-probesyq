@@ -43,7 +43,8 @@ ANALYTIC_TEMPLATES = {"lookup", "breakdown", "distribution", "target", "target_s
 TEMPLATES = ANALYTIC_TEMPLATES | {"knowledge"}
 EVIDENCE_KINDS = {"requested_statistic", "sample_size", "target", "all"}
 RESPONSES = {"calendar", "clinical", "patient_level", "sql", "reveal", "withheld", "no_data",
-             "below_display_min_n", "out_of_scope", "unsupported", "not_understood", "causal", "mean_note"}
+             "below_display_min_n", "no_data_groups", "below_display_min_n_groups", "out_of_scope",
+             "unsupported", "not_understood", "causal", "mean_note"}
 # Public metadata a knowledge answer may quote (registry.json, manifest.json, the ask registry).
 META_KEYS = {"min_cell", "metrics_count", "dimensions_count", "products_count", "visuals_count",
              "dbt_tests_passed", "dbt_tests_warned", "dbt_tests_failed", "models", "seeds", "sources",

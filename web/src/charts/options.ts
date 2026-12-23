@@ -9,10 +9,12 @@ import {
   categorical,
   dimLabel,
   dimValue,
+  groupPhrase,
   hasValue,
   isWithheld,
   metricMeta,
   neutral,
+  noDataNote,
   nText,
   plottedMetrics,
   resultsOf,
@@ -151,11 +153,10 @@ function nullZero(row: Row, d: string): boolean {
   return dimValue(row, d) === "" && Object.values(row.values).every((c) => c.status === "ok" && c.value === 0);
 }
 
-function emptyNote(result: Result): string | null {
+function emptyNote(result: Result, registry: Registry): string | null {
   const d = result.request.dimensions?.[0];
   if (!d) return null;
-  const labels = result.rows.filter(empty).map((r) => dimLabel(r, d));
-  return labels.length ? `No eligible records (not drawn): ${labels.join(", ")}.` : null;
+  return noDataNote(result.rows.filter(empty).map((r) => dimLabel(r, d)), registry.dimensions[d]?.label);
 }
 
 function rowsWithCategory(result: Result): { row: Row; label: string; value: string }[] {
@@ -304,7 +305,7 @@ function barChart(visual: Visual, ctx: ChartContext, horizontal: boolean): Built
     series,
   };
   const withheld = countWithheld(results, plotted.map((m) => m.key));
-  const notes = [withheldNote(withheld), emptyNote(first)].filter(Boolean) as string[];
+  const notes = [withheldNote(withheld), emptyNote(first, ctx.registry)].filter(Boolean) as string[];
   if (first.truncated) notes.push(`Top ${cats.length} shown, in the governed order.`);
   return {
     option,
@@ -473,7 +474,7 @@ function heatmap(visual: Visual, ctx: ChartContext): BuiltChart {
     categories: { dimension: d0, values: ys.map((c) => c.value) },
     footnotes: [
       withheldNote(withheld, "cell"),
-      emptyLabels.length ? `No eligible records (not drawn): ${emptyLabels.join(", ")}.` : null,
+      noDataNote(emptyLabels, ctx.registry.dimensions[d0]?.label),
       "Colour scale: shortest to longest shown cell; hatched cells are withheld or have no data.",
     ].filter(Boolean) as string[],
     summary: `${visual.title}: ${metricMeta(r, m)?.display_name} by ${ys.map((c) => c.label).join(", ")} across ${xs.length} ${d1.replaceAll("_", " ")} groups.`,
@@ -586,9 +587,9 @@ function boxPlot(visual: Visual, ctx: ChartContext): BuiltChart {
     ],
   };
   const notes = ["Box: P25 to P75 with the median; whiskers: P10 to P90. All computed from eligible detail rows."];
-  const e = emptyNote(r);
+  const e = emptyNote(r, ctx.registry);
   if (e) notes.push(e);
-  if (partial.length) notes.push(`Not drawn (P10/P90 need n ≥ 30): ${partial.map((x) => x.label).join(", ")}; see the table view.`);
+  if (partial.length) notes.push(`Box not drawn for ${groupPhrase(partial.map((x) => x.label), ctx.registry.dimensions[d]?.label)}: P10 and P90 need at least 30 records; see the table view.`);
   const withheld = rows.filter((x) => isWithheld(x.row.values[BOX[2]])).length;
   const w = withheldNote(withheld);
   if (w) notes.push(w);

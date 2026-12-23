@@ -5,6 +5,19 @@ import type { Cell, DesignTokens, MetricMeta, Registry, Result, Row, Visual } fr
 
 export const WITHHELD = "suppressed";
 
+/** Groups named in a status note: the “Not recorded” lab priority group / the “A” and “B” … groups. */
+export function groupPhrase(labels: string[], dimension?: string | null): string {
+  const quoted = labels.map((l) => `“${l}”`);
+  const list = quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}` : quoted[0];
+  const d = dimension && dimension.length > 1 && dimension[1] === dimension[1].toLowerCase() ? dimension[0].toLowerCase() + dimension.slice(1) : dimension;
+  return `the ${list} ${d ? `${d} group` : "group"}${labels.length > 1 ? "s" : ""}`;
+}
+
+/** Chart footnote for categories with no eligible records (status no_data), which are not drawn. */
+export function noDataNote(labels: string[], dimension?: string | null): string | null {
+  return labels.length ? `Not drawn: no eligible records were available for ${groupPhrase(labels, dimension)}.` : null;
+}
+
 export function isWithheld(cell: Cell | undefined): boolean {
   return !!cell && cell.status === WITHHELD;
 }
