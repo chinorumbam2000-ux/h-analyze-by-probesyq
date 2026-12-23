@@ -216,4 +216,4 @@ npm test && npm run build && npx playwright test
 
 H-Analyze is a ProbeSyQ product by **Munyaradzi Chinorumba**. Munyaradzi holds a Master of Science in Healthcare Technology and brings a background in Medical Laboratory Sciences. H-Analyze sits alongside [Signal by ProbeSyQ](https://github.com/chinorumbam2000-ux/signal-by-probesyq) (interoperability and outbreak intelligence) and [ResolveDesk by ProbeSyQ](https://github.com/chinorumbam2000-ux/resolvedesk-by-probesyq) (healthcare application support) in the [Healthcare Technology Portfolio](https://chinorumbam2000-ux.github.io/healthcare-technology-portfolio/).
 
-The code is public for review and reproducibility. No open-source license has been granted; see [NOTICE.md](NOTICE.md).
+The code is public for review and reproducibility. No open-source license has been granted; see [NOTICE.md](NOTICE.md). ProbeSyQ™ and H-Analyze by ProbeSyQ™ are trademarks claimed by their owner (unregistered; ™ only).

@@ -4,6 +4,8 @@
 
 H-Analyze by ProbeSyQ © 2026 Munyaradzi Chinorumba. All rights reserved.
 
+ProbeSyQ™ and H-Analyze by ProbeSyQ™ are trademarks claimed by their owner (unregistered; ™ only).
+
 The source code is published so it can be reviewed and its results reproduced. No open-source license has been granted. Viewing, cloning and running the code to reproduce its results is welcome. Please ask before reusing or redistributing it.
 
 *Note for later phases:* if results computed from credentialed MIMIC data are openly disseminated, PhysioNet DUA 1.5.0 clause 9 requires the code that produced them to be in "a repository that is open to the research community". Confirm before then whether this public-but-unlicensed repository meets that clause, or whether an open license is needed (ADR-004).
