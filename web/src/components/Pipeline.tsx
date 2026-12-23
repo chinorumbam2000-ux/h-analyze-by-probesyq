@@ -35,7 +35,7 @@ export function PipelineLineage({ page, manifest, registry }: { page: ProductPag
     { name: "H-Analyze", detail: "This static dashboard" },
   ];
   return (
-    <section className="card card-wide" aria-labelledby="lineage-h" data-testid="pipeline-lineage">
+    <section className="card card-wide" aria-labelledby="lineage-h" data-testid="pipeline-lineage" data-visual="pipeline_lineage">
       <header className="card-head">
         <p className="eyebrow">Pipeline lineage</p>
         <h3 id="lineage-h" className="card-question">
@@ -85,12 +85,12 @@ export function Findings({ page }: { page: ProductPage }) {
       title: "Negative arrival-to-admission interval",
       observed: `${cellText(neg?.tat_excluded_volume)} of ${cellText(neg?.tat_population_volume)} admitted ED stays has a hospital admission time before ED arrival.`,
       treated:
-        "Excluded from ED arrival-to-admission statistics with the reason negative_duration, and counted in the exclusion accounting below. Not removed from other measures.",
+        "Excluded from ED arrival-to-admission statistics with the reason negative_duration, and counted in Exclusions by reason below. Not removed from other measures.",
       status: ["Excluded", "Counted"],
     },
   ];
   return (
-    <section className="card card-wide" aria-labelledby="findings-h" data-testid="findings">
+    <section className="card card-wide" aria-labelledby="findings-h" data-testid="findings" data-visual="source_findings">
       <header className="card-head">
         <p className="eyebrow">Source data-quality findings</p>
         <h3 id="findings-h" className="card-question">
@@ -118,6 +118,49 @@ export function Findings({ page }: { page: ProductPage }) {
         ))}
       </div>
       <p className="hint">These are real warnings from the dbt tests, kept visible on purpose; none is fixed by excluding data more broadly.</p>
+    </section>
+  );
+}
+
+/** Pipeline health in four figures, read from published results: source rows (kpi_source_rows), dbt data
+ *  tests (kpi_tests) and the excluded workflows of the two headline measures (exclusion_accounting). */
+export function HealthSummary({ page }: { page: ProductPage }) {
+  const src = visual(page, "kpi_source_rows")?.result?.rows[0]?.values;
+  const tests = visual(page, "kpi_tests")?.result?.rows[0]?.values;
+  const excluded = (definition: string) =>
+    visual(page, "exclusion_accounting")?.series?.find((s) => s.value === definition)?.result.rows[0]?.values.tat_excluded_volume;
+  const tiles: { label: string; value: string; detail: string }[] = [
+    { label: "Rows loaded", value: cellText(src?.pipeline_raw_rows), detail: `${cellText(src?.pipeline_staged_rows)} reached staging` },
+    { label: "Rows lost", value: cellText(src?.pipeline_rows_lost), detail: "Raw to staging, all source tables" },
+    {
+      label: "Data-test warnings",
+      value: cellText(tests?.pipeline_tests_warned),
+      detail: `${cellText(tests?.pipeline_tests_passed)} dbt tests passed · ${cellText(tests?.pipeline_tests_failed)} failed`,
+    },
+    {
+      label: "Excluded workflows",
+      value: cellText(excluded("LAB_COLLECT_TO_FIRST_RESULT")),
+      detail: `Lab first result · ED length of stay: ${cellText(excluded("ED_ARRIVAL_TO_DEPARTURE"))}`,
+    },
+  ];
+  return (
+    <section className="card card-wide" aria-labelledby="health-h" data-testid="health-summary" data-visual="health_summary">
+      <header className="card-head">
+        <p className="eyebrow">Pipeline health</p>
+        <h3 id="health-h" className="card-question">
+          Did every row arrive, and what did the checks find?
+        </h3>
+      </header>
+      <dl className="health">
+        {tiles.map((t) => (
+          <div key={t.label} className="health-tile">
+            <dt>{t.label}</dt>
+            <dd className="health-value">{t.value}</dd>
+            <dd className="health-detail">{t.detail}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="hint">Exclusions for every measure, each with its reason, are in the tables below.</p>
     </section>
   );
 }

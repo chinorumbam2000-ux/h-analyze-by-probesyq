@@ -63,6 +63,9 @@ test("filters re-slice, highlight or explain, and reset", async ({ page }) => {
   await expect(kpi.getByTestId("mode-badge")).toHaveAttribute("data-mode", "sliced");
   await expect(kpi.getByTestId("kpi-value")).toHaveText("59.0 min");
   expect(before).not.toBe("59.0 min");
+  // The box plot is the alternate view of the distribution card.
+  const dist = page.locator("[data-card=lab_first_distribution]");
+  await dist.getByTestId("view-toggle").getByRole("button", { name: "Box plot" }).click();
   await expect(page.locator("[data-visual=lab_first_box_by_priority] [data-testid=mode-badge]")).toHaveAttribute("data-mode", "highlight");
   // Switching dimension replaces the filter (one at a time).
   await page.getByTestId("filter-bar").getByLabel("Shift").selectOption("NIGHT");
@@ -78,7 +81,38 @@ test("ED filters say which views follow them", async ({ page }) => {
   await open(page, "ed-flow?acuity=ESI_2");
   await expect(page.locator("[data-visual=kpi_ed_los] [data-testid=mode-badge]")).toHaveAttribute("data-mode", "sliced");
   await expect(page.locator("[data-visual=ed_los_by_acuity] [data-testid=mode-badge]")).toHaveAttribute("data-mode", "highlight");
+  await page.locator("[data-card=ed_los_by_group]").getByTestId("view-toggle").getByRole("button", { name: "Disposition" }).click();
   await expect(page.locator("[data-visual=ed_los_by_disposition] [data-testid=mode-badge]")).toHaveAttribute("data-mode", "fixed");
+});
+
+test("pages are composed in labelled sections, with alternate views and More detail", async ({ page }) => {
+  await open(page, "overview");
+  await expect(page.locator("[data-testid=visual-card]")).toHaveCount(8);
+  const next = page.getByRole("navigation", { name: "Explore next" });
+  await expect(next.getByRole("link")).toHaveText(["Compare ED flow →", "Explore laboratory performance →", "Ask H-Analyze →"]);
+  await open(page, "bottlenecks");
+  const ed = page.locator("[data-card=ed_pathway]");
+  await expect(ed).toContainText("Complete paths: 149");
+  await ed.getByRole("button", { name: "Total" }).click();
+  await expect(ed).toHaveAttribute("data-visual", "ed_stage_total");
+  await expect(ed).toContainText("Complete paths: 149");
+  await expect(page.getByText("Stage means are additive; medians are not.")).toBeVisible();
+  await open(page, "lab");
+  const more = page.getByTestId("more-detail");
+  await expect(page.locator("[data-visual=lab_specimen_context]")).toHaveCount(0);
+  await more.locator("summary").click();
+  await expect(page.locator("[data-visual=lab_specimen_context]")).toBeVisible();
+});
+
+test("deep links open the view, or the retained card, they name", async ({ page }) => {
+  await page.goto("./#/lab?focus=lab_first_box_by_priority");
+  await expect(page.locator("[data-visual=lab_first_box_by_priority]")).toBeFocused();
+  await page.goto("./#/ed-flow?focus=ed_coverage");
+  await expect(page.locator("[data-visual=ed_coverage]")).toBeFocused();
+  await page.goto("./#/bottlenecks?focus=complete_paths");
+  await expect(page.locator("[data-visual=ed_stage_mean]")).toBeFocused();
+  await page.goto("./#/data-quality?focus=kpi_tests");
+  await expect(page.getByTestId("health-summary")).toBeFocused();
 });
 
 test("clicking a chart category cross-filters the page", async ({ page, isMobile }) => {
@@ -113,14 +147,18 @@ test("chart table views and dialogs are keyboard reachable", async ({ page }) =>
   const card = page.locator("[data-visual=ed_los_by_acuity]");
   await card.getByRole("button", { name: "Table" }).click();
   await expect(card.getByRole("table")).toContainText("Suppressed");
-  await page.getByRole("button", { name: "Technical proof" }).click();
+  await page.getByRole("button", { name: "About & technical proof" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(page.getByRole("tab", { name: "Methodology & data" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog).toContainText("demo target");
+  await expect(dialog).toContainText("not a clinical system");
+  await page.getByRole("tab", { name: "Methodology & data" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Technical proof" })).toBeFocused();
   const proof = page.getByTestId("proof-list");
   await expect(proof).toContainText("models");
   await expect(proof).toContainText("passed");
   await page.keyboard.press("Escape");
-  await expect(proof).toBeHidden();
-  await page.getByRole("button", { name: "Methodology & data" }).click();
-  await expect(page.getByRole("dialog")).toContainText("demo target");
+  await expect(dialog).toBeHidden();
 });
 
 test("data quality page shows lineage and the three findings", async ({ page }) => {

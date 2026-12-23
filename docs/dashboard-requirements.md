@@ -30,53 +30,81 @@ Every page, every visual:
 
 ## 2. Pages
 
-The page list is fixed. Each page is one data product; its visuals, in order, are listed in the chart-to-question matrix (§4).
+The page list is fixed. Each page is one data product. The chart-to-question matrix (§4) lists every governed visual a product publishes; all of them are exported, disclosure-controlled and available to Ask H-Analyze as evidence. How a page **arranges** them is presentation only, defined in [`web/src/lib/layout.ts`](../web/src/lib/layout.ts): labelled sections, alternate views of one question behind a toggle (one card), a collapsed **More detail** block for reconciliation, audit and context views, and an `omitted` list for results already shown elsewhere, each with where. Ask deep links to a visual behind a toggle or in More detail open it; links to an omitted visual land on the retained card that answers the same question. A unit test (`web/tests/unit/layout.test.ts`) checks that every published visual is placed or omitted and that every Ask deep link resolves.
 
 ### 2.1 Executive Overview (`executive_overview`)
 
-*How long do ED stays and first lab results take in this sample, and how do they compare with the demo targets?*
+*How long do ED stays and lab results take, and where does the sample fall against demo targets?*
 
-| Row | Content |
+| Section | Content |
 |---|---|
-| 1 | KPI cards: ED visits (+ admitted share), lab specimens, ED LOS median / P90 with target chip, lab first-result median / P90 |
-| 2 | Column: lab first result by priority with the STAT (60 min) and routine (240 min) demo-target markers · Donut: ED stays by target status (5 closed parts) |
-| 3 | Stacked bar: lab first result target status within each priority · Horizontal bar: share within demo target, per targeted measure |
-| 4 | Table: exclusion context for all nine measures (population, eligible, excluded, rate, flagged-but-kept) |
+| Summary | KPI cards: ED visits (+ admitted share), ED LOS median / P90 with target chip, lab specimens (+ complete result sets), lab first-result median / P90 / within-target share |
+| (links) | Compare ED flow · Explore laboratory performance · Ask H-Analyze |
+| Performance | Column: ED LOS by acuity with the demo-target line · Column: lab first result by priority with the STAT and routine demo-target markers |
+| Targets and flow | Donut: ED stays by demo-target status · Stage bar: admitted ED pathway by stage |
 
-No previous-period comparison, no "vs last month" deltas: there is no valid period (ADR-002).
+Not shown here because the same results have their own home: slowest care units, care-unit scatter and the priority × hour heatmap (Laboratory Performance), the lab exclusion KPI and the eligibility table (Data Quality & Pipeline). No previous-period comparison, no "vs last month" deltas: there is no valid period (ADR-002).
 
 ### 2.2 ED Flow (`ed_flow`)
 
 *Where does time go in the ED, and how does it differ by acuity, arrival mode and disposition?*
 
-ED LOS by acuity (column with target line) and its box plot; by arrival mode and by disposition (sorted horizontal bars); ED LOS histogram; arrivals by hour of day (hour profile); median LOS by part of day × acuity (heatmap); admission milestones (KPI pair, labelled as proxies); arrival to first lab and to first Pyxis charting (column); first lab by acuity; milestone coverage table; stays by acuity × disposition (stacked bar).
+| Section | Content |
+|---|---|
+| Summary | KPI cards: ED visits, ED length of stay (with within-target share) |
+| Performance | Column: ED LOS by acuity · Horizontal bar: ED LOS by **Arrival mode \| Disposition** (toggle) |
+| Distribution | **Histogram \| Box plot** by acuity (toggle) |
+| Operational patterns | Column: ED milestones · Column: arrivals and admitted share by shift |
+| More detail | Milestone coverage table |
+
+The ED target-status donut is the same governed result as the Executive Overview donut, so it is not repeated here.
 
 ### 2.3 Laboratory Performance (`lab_performance`)
 
 *How long do results take, for which priorities, tests, categories and care units, and when?*
 
-First and last result by priority (grouped columns with targets); first-result box plot by priority; first-result histogram; slowest 15 tests (horizontal bar, per-result definition); by category; by care unit (top 15, horizontal bar); care-unit volume vs median (scatter, with the correlation note); priority × collection hour (heatmap); by shift; by part of day; collections by hour (hour profile); result spread by priority; share within demo target by priority; specimen context table (completeness, POC-like share, attribution); exclusions by reason.
+| Section | Content |
+|---|---|
+| Summary | KPI cards: specimens (+ complete result sets), collection to first result (median, P90, within-target share) |
+| Performance | Column: **First and last \| First-to-last spread** by priority (toggle) · Stacked bar: demo-target status by priority |
+| Distribution and comparison | **Histogram \| Box plot** of first result (toggle) · Column: first result by **Category \| Shift** (toggle) |
+| Operational patterns | Care units: **Ranking \| Volume vs TAT** (horizontal bar or scatter, toggle; the scatter carries the correlation note) · Horizontal bar: slowest tests · **Result time by hour \| Collections by hour** (heatmap or hour profile, toggle) |
+| More detail | Priority and category detail table · specimen context table · exclusions by reason |
+
+The overall target-status donut is not repeated: the stacked bar shows the same statuses within each priority and the KPI gives the overall share.
 
 ### 2.4 Workflow Bottlenecks (`workflow_bottlenecks`)
 
-*Which stage of each pathway takes most of the time?*
+*Where does measurable healthcare workflow time accumulate?*
 
-Stage bars of **mean** minutes and share of pathway time for the ED admitted pathway and the lab pathway; total stage minutes (ED); stacked mean stage minutes by priority (lab) and by acuity (ED); complete-path counts. A fixed caption on the page: **"Stage means and sums add up to the pathway total. Medians do not, so stage medians are never stacked or summed."**
+| Section | Content |
+|---|---|
+| Pathways | Stage bar: admitted ED pathway, **Mean \| Total** (toggle) · Stage bar: lab pathway, **Mean \| Total** (toggle); each card shows its complete-path n |
+| Stages by group | Stacked bar: ED stage minutes by acuity · Stacked bar: lab stage minutes by priority |
+
+A fixed note on the page: **"Stage means are additive; medians are not."** Only complete paths, where every stage is measurable, are included.
 
 ### 2.5 Data Quality & Pipeline (`data_quality`)
 
-*Can the numbers be trusted?*
+*Can these numbers be trusted, and what did the pipeline do with every record?*
 
-Rows and tests by layer (raw → config → staging → intermediate → core → ops); the per-relation audit table (rows in, rows out, eligible, excluded, tests passed / warned / failed); data-quality warnings ranked; source reconciliation (raw = staged, rows lost = 0); exclusions and flags by reason and scope; flagged rows by kind; source-to-metric funnels for ED LOS and lab first result; exclusion rate per measure; lab exclusions by reason × priority. The three known demo warnings (hadm/disposition mismatch, Pyxis charted outside the ED window, admission before ED arrival) are shown as **documented source realities**, not failures. The pipeline run time (`generated_from.pipeline_run_completed_at`) is the build time, not data freshness: the demo sources are static, versioned files.
+| Section | Content |
+|---|---|
+| Pipeline | Lineage from the open demo to this dashboard (rows per layer, dbt test totals) · the three source data-quality findings · pipeline health: rows loaded, rows lost, data-test warnings (with passed / failed), excluded workflows for the two headline measures |
+| Reconciliation and exclusions | Source reconciliation table · exclusion rate by measure · exclusions by reason table |
+| Source-to-metric funnel | **ED LOS \| Lab first result** (toggle) |
+| More detail | Eligibility accounting table · data-quality warnings ranked · lab first-result exclusions by reason and priority · relations and tests by layer |
+
+The three known demo warnings (hadm/disposition mismatch, Pyxis charted outside the ED window, admission before ED arrival) are shown as **documented source realities**, not failures. The pipeline run time (`generated_from.pipeline_run_completed_at`) is the build time, not data freshness: the demo sources are static, versioned files.
 
 ### 2.6 Ask H-Analyze (`#/ask`, Phase 6)
 
 *Ask a question about the governed metrics; see the evidence behind every number.* Full specification: [ask-h-analyze.md](ask-h-analyze.md) and [ADR-010](adr/ADR-010-ask-h-analyze.md).
 
 - **Title and subtitle.** The title is "Ask H-Analyze". The subtitle is "Ask questions about the governed healthcare metrics in this demonstration. Every numerical answer is grounded in approved analytical results." It is never called a clinical AI assistant.
-- **Header strip.** Four value statements: governed metrics, semantic intents (no free SQL), evidence for every number, disclosure-safe.
+- **Header strip.** A three-item trust line: Governed metrics · Evidence for every number · Disclosure-safe. The input hint states that each question maps to a registered intent, never to free SQL.
 - **Layout.**
-  - Conversation in the main column: question bubbles, answer cards and nine starter chips.
+  - Conversation in the main column: question bubbles, answer cards and starter chips (six first; the rest under "More questions to try", and all of them again after the first answer).
   - Evidence panel on the right from 1000 px, sticky. Below 1000 px the evidence collapses under each answer as a disclosure.
   - The tier badge "Open MIMIC demo · Illustrative sample" and "Session only · cleared on refresh" sit in the conversation bar, with **Clear conversation**.
 - **Answer card.**

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLoad } from "./data/context";
-import { Methodology, ProofDrawer, REPO_URL } from "./components/Panels";
+import type { AboutTab } from "./components/Panels";
+import { About, REPO_URL } from "./components/Panels";
 import Page from "./pages/Page";
 import { ASK_PAGE, PAGES, hrefFor, useRoute } from "./lib/route";
 
@@ -10,7 +11,7 @@ const Ask = lazy(() => import("./pages/Ask"));
 export default function App() {
   const boot = useLoad((p) => Promise.all([p.manifest(), p.registry(), p.buildInfo()]), "boot");
   const [route, go] = useRoute();
-  const [panel, setPanel] = useState<null | "method" | "proof">(null);
+  const [about, setAbout] = useState<AboutTab | null>(null);
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -52,15 +53,9 @@ export default function App() {
             <span className="tier-badge" data-testid="tier-badge" title={tier.scope_note}>
               {tier.label}
             </span>
-            <button type="button" className="btn-ghost" onClick={() => setPanel("method")}>
-              Methodology &amp; data
+            <button type="button" className="btn-ghost" aria-haspopup="dialog" onClick={() => setAbout("method")}>
+              About &amp; technical proof
             </button>
-            <button type="button" className="btn-ghost" onClick={() => setPanel("proof")}>
-              Technical proof
-            </button>
-            <a className="btn-ghost" href={REPO_URL} rel="noopener">
-              GitHub
-            </a>
           </div>
         </div>
         <nav className="shell nav" aria-label="Dashboard pages">
@@ -97,15 +92,9 @@ export default function App() {
       </header>
       <main id="main" ref={main} className="shell">
         {route.page.slug === "overview" && (
-          <section className="intro" aria-label="About H-Analyze">
-            <p>
-              H-Analyze transforms healthcare operational data through tested analytical models and governed metrics into interactive dashboards and
-              evidence-grounded analytics.
-            </p>
-            <p className="text-secondary">
-              Explore healthcare turnaround-time analytics built from a tested dbt/DuckDB pipeline using real open MIMIC demo data. {tier.scope_note}
-            </p>
-          </section>
+          <p className="intro">
+            Turnaround-time analytics from a tested dbt/DuckDB pipeline and governed metrics, built on real open MIMIC demo data.
+          </p>
         )}
         {route.page.slug === ASK_PAGE.slug ? (
           <Suspense fallback={<p className="loading">Loading Ask H-Analyze…</p>}>
@@ -127,17 +116,15 @@ export default function App() {
       <footer className="site-footer">
         <div className="shell">
           <p>
-            <strong>{tier.label}.</strong> An interactive analytical dashboard: a static recruiter demo backed by reproducible governed analytics. Not a
-            clinical system and not clinical advice.
-          </p>
-          <p className="text-secondary">
-            Data: MIMIC-IV and MIMIC-IV-ED demo subsets (PhysioNet, open access). Snapshot generated {manifest.generated_at.slice(0, 10)}.{" "}
-            <a href={REPO_URL}>Source, ADRs and tests</a>
+            {tier.label} · MIMIC-IV and MIMIC-IV-ED demo data, PhysioNet open access ·{" "}
+            <button type="button" className="btn-link" onClick={() => setAbout("method")}>
+              Methodology
+            </button>{" "}
+            · <a href={REPO_URL}>Source</a>
           </p>
         </div>
       </footer>
-      <Methodology open={panel === "method"} onClose={() => setPanel(null)} manifest={manifest} registry={registry} />
-      <ProofDrawer open={panel === "proof"} onClose={() => setPanel(null)} manifest={manifest} registry={registry} build={build} />
+      <About tab={about} onTab={setAbout} onClose={() => setAbout(null)} manifest={manifest} registry={registry} build={build} />
     </>
   );
 }

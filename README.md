@@ -150,7 +150,7 @@ Python 3.13 · SQL · dbt-core 1.12 with dbt-duckdb · DuckDB · uv · pytest ·
 - **Ask H-Analyze:** a golden question set pins the chosen intent and evidence for each question, never the prose.
 - **CI:** runs on Linux and Windows with no secrets. The site deploys only after CI passes and its own tests and public-safety scan succeed.
 
-The live site's **Technical proof** panel shows the test and pipeline counts from the build that produced it.
+The live site's **About & technical proof** dialog (Technical proof tab) shows the test and pipeline counts from the build that produced it.
 
 <details>
 <summary><strong>Run it yourself</strong> (Windows, macOS or Linux)</summary>

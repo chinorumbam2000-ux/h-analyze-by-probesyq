@@ -29,21 +29,44 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
+/** Starter questions shown before the first answer; the rest are one click away under "More questions to try". */
+const FIRST_STARTERS = 6;
+
 function Starters({ starters, onAsk, compact, disabled }: { starters: string[]; onAsk: (q: string) => void; compact?: boolean; disabled: boolean }) {
+  const chips = (qs: string[]) => (
+    <ul>
+      {qs.map((q) => (
+        <li key={q}>
+          <button type="button" className="ask-chip-btn" onClick={() => onAsk(q)} disabled={disabled}>
+            {q}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  if (compact) {
+    return (
+      <section className="ask-starters is-compact" aria-labelledby="ask-more-h" data-testid="ask-starters">
+        <h2 id="ask-more-h" className="ask-starters-title">
+          More questions to try
+        </h2>
+        {chips(starters)}
+      </section>
+    );
+  }
+  const rest = starters.slice(FIRST_STARTERS);
   return (
-    <section className={`ask-starters ${compact ? "is-compact" : ""}`} aria-labelledby={compact ? "ask-more-h" : "ask-start-h"} data-testid="ask-starters">
-      <h2 id={compact ? "ask-more-h" : "ask-start-h"} className="ask-starters-title">
-        {compact ? "More questions to try" : "Try a question"}
+    <section className="ask-starters" aria-labelledby="ask-start-h" data-testid="ask-starters">
+      <h2 id="ask-start-h" className="ask-starters-title">
+        Try a question
       </h2>
-      <ul>
-        {starters.map((q) => (
-          <li key={q}>
-            <button type="button" className="ask-chip-btn" onClick={() => onAsk(q)} disabled={disabled}>
-              {q}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {chips(starters.slice(0, FIRST_STARTERS))}
+      {rest.length > 0 && (
+        <details className="ask-more" data-testid="ask-more-starters">
+          <summary>More questions to try ({rest.length})</summary>
+          {chips(rest)}
+        </details>
+      )}
     </section>
   );
 }
@@ -234,19 +257,10 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
           {ASK_PAGE.heading}
         </h1>
         <p className="page-question">{ASK_PAGE.question}</p>
-        <ul className="ask-value" aria-label="How Ask H-Analyze answers">
-          <li>
-            <strong>Governed metrics.</strong> Answers read the same registry-defined, tested results as the dashboard.
-          </li>
-          <li>
-            <strong>Semantic intents.</strong> Each question maps to {reg ? `one of ${reg.intents.length}` : "a"} registered intent{reg ? "s" : ""}, never to free SQL.
-          </li>
-          <li>
-            <strong>Evidence for every number.</strong> Metric, sample size, data quality, source query and data tier.
-          </li>
-          <li>
-            <strong>Disclosure-safe.</strong> Withheld cells stay withheld: never shown, ranked or approximated.
-          </li>
+        <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
+          <li title="Answers read the same registry-defined, tested results as the dashboard.">Governed metrics</li>
+          <li title="Metric, sample size, data quality, source query and data tier.">Evidence for every number</li>
+          <li title="Withheld cells stay withheld: never shown, ranked or approximated.">Disclosure-safe</li>
         </ul>
       </header>
 
@@ -325,7 +339,8 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
               </button>
             </div>
             <p id="ask-hint" className="hint">
-              Press Enter to ask. Follow-ups such as “What about P90?” use the previous question. Calendar, clinical and patient-level questions are declined.
+              Each question maps to {reg ? `one of ${reg.intents.length}` : "a"} registered intent{reg ? "s" : ""}, never to free SQL. Follow-ups such as “What about P90?” use the
+              previous question. Calendar, clinical and patient-level questions are declined.
             </p>
           </form>
 

@@ -46,3 +46,27 @@ describe("VisualCard", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 });
+
+describe("VisualCard alternate views", () => {
+  it("offers the alternates as a toggle and reports the choice", async () => {
+    const onSelect = vi.fn();
+    const resolved = resolveVisual(acuityVisual(), null, null);
+    render(
+      <VisualCard
+        resolved={resolved}
+        registry={registry}
+        tokens={registry.design_tokens}
+        crossFilter={null}
+        activeFilter={null}
+        onFilter={() => {}}
+        cardId="ed_los_distribution"
+        alternates={{ labels: ["Histogram", "Box plot"], index: 0, onSelect }}
+      />,
+    );
+    const toggle = screen.getByTestId("view-toggle");
+    expect(within(toggle).getByRole("button", { name: "Histogram" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(toggle).getByRole("button", { name: "Box plot" }));
+    expect(onSelect).toHaveBeenCalledWith(1);
+    expect(screen.getByTestId("visual-card")).toHaveAttribute("data-card", "ed_los_distribution");
+  });
+});

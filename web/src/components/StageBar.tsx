@@ -1,15 +1,16 @@
 // Stage visual: one pathway as a 100% bar of stage shares. Widths are the snapshot's
 // stage_share_of_path_time values (time-weighted shares computed by the engine).
-import type { DesignTokens, Visual } from "../data/types";
+import type { Cell, DesignTokens, Visual } from "../data/types";
 import { categorical, cellText, dimLabel, hasValue, resultsOf } from "../lib/present";
 
-export default function StageBar({ visual, tokens }: { visual: Visual; tokens: DesignTokens }) {
+/** `paths` supplies the complete-path n when this view does not carry it (the total view of a pathway card). */
+export default function StageBar({ visual, tokens, paths: pathsFrom }: { visual: Visual; tokens: DesignTokens; paths?: Cell }) {
   const r = resultsOf(visual)[0];
   if (!r) return null;
   const d = r.request.dimensions![0];
   const time = r.request.metrics.find((m) => m !== "stage_share_of_path_time" && m !== "complete_path_volume")!;
   const timeMeta = r.metrics.find((m) => m.key === time);
-  const paths = r.rows[0]?.values.complete_path_volume;
+  const paths = r.rows[0]?.values.complete_path_volume ?? pathsFrom;
   return (
     <figure className="m-0">
       <div className="stage-bar" role="img" aria-label={`${visual.title}: ${r.rows.map((row) => `${dimLabel(row, d)} ${cellText(row.values.stage_share_of_path_time)}`).join(", ")}`}>

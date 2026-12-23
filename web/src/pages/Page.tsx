@@ -1,55 +1,45 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLoad } from "../data/context";
-import type { Manifest, Registry, SlicePage } from "../data/types";
+import type { Manifest, Registry, SlicePage, Visual } from "../data/types";
 import FilterBar from "../components/FilterBar";
-import { Findings, PipelineLineage } from "../components/Pipeline";
+import { Findings, HealthSummary, PipelineLineage } from "../components/Pipeline";
 import VisualCard from "../components/VisualCard";
 import type { ActiveFilter } from "../lib/filters";
 import { crossFilterDimension, resolveVisual, slicePath } from "../lib/filters";
+import type { CardSpec, NextLink } from "../lib/layout";
+import { LAYOUT, resolveFocus } from "../lib/layout";
 import type { PageDef } from "../lib/route";
 import { hrefFor } from "../lib/route";
 
-const WIDE = new Set(["heatmap", "table", "funnel"]);
-const IN_PANELS = new Set(["finding_ed_flags", "finding_negative_admission"]);
+const WIDE = new Set(["heatmap", "funnel"]);
 
 const NOTES: Record<string, string[]> = {
   executive_overview: ["Medians are calculated from eligible detail rows.", "Demo targets are illustrative."],
   ed_flow: ["Medians are calculated from eligible detail rows.", "Calendar trends are unavailable because MIMIC dates are shifted."],
   lab_performance: ["Medians are calculated from eligible detail rows.", "Correlation does not establish causation.", "Demo targets are illustrative."],
-  workflow_bottlenecks: ["Stage means can be decomposed additively. Medians cannot.", "Only complete paths, where every stage is measurable, are included."],
+  workflow_bottlenecks: ["Stage means are additive; medians are not.", "Only complete paths, where every stage is measurable, are included."],
   data_quality: ["Exclusion accounting is shown exactly: it describes pipeline processing, not a patient group."],
 };
 
-function Explore({ onGo }: { onGo: (slug: string, f: ActiveFilter | null) => void }) {
-  const items: { text: string; slug: string; filter: ActiveFilter | null }[] = [
-    { text: "Compare STAT and routine first-result times against their demo targets", slug: "lab", filter: { dimension: "lab_priority", value: "STAT" } },
-    { text: "Filter ED Flow to ESI 2 stays and see which views follow the filter", slug: "ed-flow", filter: { dimension: "acuity", value: "ESI_2" } },
-    { text: "See which stage holds most of the measurable ED and lab time", slug: "bottlenecks", filter: null },
-    { text: "Check what was excluded from each measure, and why", slug: "data-quality", filter: null },
-    { text: "Ask H-Analyze a question in plain English, with evidence for every number", slug: "ask", filter: null },
-  ];
+function Next({ links, onGo }: { links: NextLink[]; onGo: (slug: string, f: ActiveFilter | null) => void }) {
   return (
-    <section className="card card-wide explore" aria-labelledby="explore-h" data-testid="explore">
-      <h2 id="explore-h" className="card-question">
-        What to explore
-      </h2>
-      <ol>
-        {items.map((it) => (
-          <li key={it.text}>
+    <nav className="next-links" aria-label="Explore next" data-testid="explore">
+      <ul>
+        {links.map((l) => (
+          <li key={l.slug}>
             <a
-              href={hrefFor(it.slug, it.filter)}
+              href={hrefFor(l.slug)}
               onClick={(e) => {
                 e.preventDefault();
-                onGo(it.slug, it.filter);
+                onGo(l.slug, null);
               }}
             >
-              {it.text}
+              {l.text} <span aria-hidden="true">→</span>
             </a>
           </li>
         ))}
-        <li>Hover or tap any bar for its n, demo-target status and reading note; switch a chart to its table view for exact values.</li>
-      </ol>
-    </section>
+      </ul>
+    </nav>
   );
 }
 
@@ -71,6 +61,21 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
   const active = path ? filter : null;
   const slice = useLoad<SlicePage | null>((p) => (path ? p.slice(path) : Promise.resolve(null)), path ?? "none");
   const heading = useRef<HTMLHeadingElement>(null);
+  const layout = LAYOUT[def.product] ?? { sections: [] };
+  const target = focus ? resolveFocus(layout, focus) : null;
+
+  // Selected alternate view per card, and whether "More detail" is open. A deep link selects the
+  // view it names and opens "More detail" when needed, before the focus effect below runs.
+  const [views, setViews] = useState<Record<string, number>>({});
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [appliedFocus, setAppliedFocus] = useState<string | null>(null);
+  if (focus !== appliedFocus) {
+    setAppliedFocus(focus);
+    if (target) {
+      setViews((v) => ({ ...v, [target.card]: target.view }));
+      if (target.inDetail) setDetailOpen(true);
+    }
+  }
 
   useEffect(() => {
     document.title = `${def.nav} · H-Analyze by ProbeSyQ`;
@@ -78,9 +83,10 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
 
   // Deep link from Ask H-Analyze: scroll to the visual, focus it and highlight it briefly.
   const ready = page.status === "ready";
+  const focusTarget = target?.target ?? null;
   useEffect(() => {
-    if (!ready || !focus) return;
-    const el = document.querySelector<HTMLElement>(`[data-visual="${focus}"]`);
+    if (!ready || !focusTarget) return;
+    const el = document.querySelector<HTMLElement>(`[data-visual="${focusTarget}"]`);
     if (!el) return;
     el.setAttribute("tabindex", "-1");
     el.classList.add("card-focus");
@@ -88,7 +94,7 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
     el.focus({ preventScroll: true });
     const t = window.setTimeout(() => el.classList.remove("card-focus"), 4000);
     return () => window.clearTimeout(t);
-  }, [ready, focus]);
+  }, [ready, focusTarget, focus]);
 
   if (page.status === "error") {
     return (
@@ -102,23 +108,45 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
 
   const sliceDoc = slice.status === "ready" ? slice.data : null;
   const tokens = registry.design_tokens;
-  const visuals = doc.visuals.filter((v) => !IN_PANELS.has(v.key));
-  const kpis = visuals.filter((v) => v.visual === "kpi");
-  const charts = visuals.filter((v) => v.visual !== "kpi");
+  const byKey = new Map(doc.visuals.map((v) => [v.key, v]));
   const filterIgnored = filter && !active;
 
-  const card = (v: (typeof visuals)[number]) => (
-    <VisualCard
-      key={v.key}
-      resolved={resolveVisual(v, active, sliceDoc)}
-      registry={registry}
-      tokens={tokens}
-      crossFilter={crossFilterDimension(doc, v)}
-      activeFilter={active}
-      onFilter={onFilter}
-      wide={WIDE.has(v.visual)}
-    />
-  );
+  const card = (spec: CardSpec) => {
+    if (spec.panel === "lineage") return <PipelineLineage key={spec.id} page={doc} manifest={manifest} registry={registry} />;
+    if (spec.panel === "findings") return <Findings key={spec.id} page={doc} />;
+    if (spec.panel === "health") return <HealthSummary key={spec.id} page={doc} />;
+    const available = spec.views.map((k) => byKey.get(k)).filter((v): v is Visual => !!v);
+    if (available.length === 0) return null;
+    const index = Math.min(views[spec.id] ?? 0, available.length - 1);
+    const v = available[index];
+    const resolved = resolveVisual(v, active, sliceDoc);
+    // Pathway cards: the complete-path n comes from the mean view when the total view lacks it.
+    const first = resolveVisual(available[0], active, sliceDoc).visual;
+    const stagePaths = v.visual === "stage_bar" ? first.result?.rows[0]?.values.complete_path_volume : undefined;
+    return (
+      <VisualCard
+        key={spec.id}
+        cardId={spec.id}
+        resolved={resolved}
+        registry={registry}
+        tokens={tokens}
+        crossFilter={crossFilterDimension(doc, v)}
+        activeFilter={active}
+        onFilter={onFilter}
+        wide={spec.wide || WIDE.has(v.visual)}
+        stagePaths={stagePaths}
+        alternates={
+          available.length > 1
+            ? {
+                labels: spec.labels ?? available.map((a) => a.title),
+                index,
+                onSelect: (i) => setViews((s) => ({ ...s, [spec.id]: i })),
+              }
+            : undefined
+        }
+      />
+    );
+  };
 
   return (
     <div className="page" data-testid={`page-${def.slug}`}>
@@ -139,21 +167,29 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
         </p>
       )}
       <FilterBar filters={doc.filters} active={active} onChange={onFilter} loading={!!path && slice.status === "loading"} />
-      {def.product === "executive_overview" && <Explore onGo={onGo} />}
-      {kpis.length > 0 && (
-        <section aria-label="Headline figures" className="kpi-grid">
-          {kpis.map(card)}
-        </section>
+      {layout.sections.map((s, i) =>
+        s.kpi ? (
+          <section key={s.label} aria-label="Headline figures" className="kpi-grid">
+            {s.cards.map(card)}
+          </section>
+        ) : (
+          <section key={s.label} aria-labelledby={`${def.slug}-s${i}`} className="page-section">
+            <h2 id={`${def.slug}-s${i}`} className="section-label">
+              {s.label}
+            </h2>
+            <div className="grid-cards">{s.cards.map(card)}</div>
+          </section>
+        ),
+      ).flatMap((el, i) => (i === 0 && layout.next ? [el, <Next key="next" links={layout.next} onGo={onGo} />] : [el]))}
+      {layout.detail && layout.detail.length > 0 && (
+        <details className="more-detail" open={detailOpen} onToggle={(e) => setDetailOpen(e.currentTarget.open)} data-testid="more-detail">
+          <summary>
+            <span className="section-label">More detail</span>
+            <span className="more-detail-list">{layout.detail.map((d) => byKey.get(d.views[0])?.title).filter(Boolean).join(" · ")}</span>
+          </summary>
+          <div className="grid-cards">{detailOpen && layout.detail.map(card)}</div>
+        </details>
       )}
-      {def.product === "data_quality" && (
-        <div className="grid-cards">
-          <PipelineLineage page={doc} manifest={manifest} registry={registry} />
-          <Findings page={doc} />
-        </div>
-      )}
-      <section aria-label="Charts" className="grid-cards">
-        {charts.map(card)}
-      </section>
     </div>
   );
 }

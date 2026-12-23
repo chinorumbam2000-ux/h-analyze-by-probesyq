@@ -160,12 +160,10 @@
   main.shell {
     padding-block: 18px 40px;
   }
-  .intro p {
-    margin: 0 0 6px;
+  .intro {
+    margin: 0;
     max-width: 78ch;
-  }
-  .intro p:first-child {
-    font-size: 1.02rem;
+    color: var(--color-secondary);
   }
   .page-head {
     margin: 18px 0 12px;
@@ -618,12 +616,106 @@
     border-color: #9dc8f7;
     color: #0e3d7e;
   }
-  .explore ol {
-    margin: 4px 0 0;
-    padding-left: 20px;
+  /* Page sections and composition (web/src/lib/layout.ts) */
+  .page-section {
+    margin-top: 6px;
+  }
+  .section-label {
+    margin: 10px 0 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-secondary);
+  }
+  .next-links ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
     font-size: 0.9rem;
+  }
+  .next-links a {
+    font-weight: 600;
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+  .next-links a:hover {
+    text-decoration: underline;
+  }
+  .seg-views {
+    align-self: flex-start;
+  }
+  .seg-views button {
+    font-size: 0.8rem;
+    padding: 4px 11px;
+  }
+  .more-detail {
+    margin-top: 14px;
+    border-top: 1px solid var(--color-grid);
+    padding-top: 6px;
+  }
+  .more-detail > summary {
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 6px 0;
+  }
+  .more-detail > summary::-webkit-details-marker {
+    display: none;
+  }
+  .more-detail > summary::before {
+    content: "▸";
+    color: var(--color-ink);
+  }
+  .more-detail[open] > summary::before {
+    content: "▾";
+  }
+  .more-detail > summary {
+    list-style: none;
+  }
+  .more-detail > summary .section-label {
+    margin: 0;
+    color: var(--color-ink);
+  }
+  .more-detail-list {
+    font-size: 0.82rem;
+    color: var(--color-secondary);
+  }
+  .more-detail[open] > summary {
+    margin-bottom: 6px;
+  }
+  .health {
     display: grid;
-    gap: 3px;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin: 4px 0 0;
+  }
+  .health-tile {
+    border: 1px solid var(--color-grid);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .health-tile dt {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+  }
+  .health-tile dd {
+    margin: 0;
+  }
+  .health-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .health-detail {
+    font-size: 0.78rem;
+    color: var(--color-secondary);
   }
 
   /* Dialogs */
@@ -639,14 +731,32 @@
   }
   .modal {
     width: min(760px, 94vw);
+    margin: 6vh auto auto;
   }
-  .drawer {
-    width: min(480px, 96vw);
-    margin-right: 0;
-    margin-left: auto;
-    height: 100vh;
-    max-height: 100vh;
-    border-radius: 0;
+  .tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--color-grid);
+    margin: 8px 0 4px;
+  }
+  .tabs [role="tab"] {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+  .tabs [role="tab"][aria-selected="true"] {
+    color: var(--color-ink);
+    font-weight: 600;
+    border-bottom-color: var(--color-accent);
+  }
+  .tab-panel:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
   .dialog-head {
     position: sticky;
@@ -699,7 +809,15 @@
     font-size: 0.82rem;
   }
   .site-footer p {
-    margin: 0 0 4px;
+    margin: 0;
+    color: var(--color-secondary);
+  }
+  .site-footer .btn-link,
+  .site-footer a {
+    font-size: inherit;
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   /* ECharts tooltip note */
@@ -775,23 +893,29 @@
 
   .ask-value {
     list-style: none;
-    margin: 10px 0 0;
+    margin: 6px 0 0;
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 8px;
-  }
-  .ask-value li {
-    font-size: 0.82rem;
-    color: var(--color-secondary);
-    background: var(--color-surface);
-    border: 1px solid var(--color-grid);
-    border-left: 3px solid var(--color-accent);
-    border-radius: 6px;
-    padding: 6px 10px;
-  }
-  .ask-value strong {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 0;
+    font-size: 0.85rem;
+    font-weight: 600;
     color: var(--color-ink);
+  }
+  .ask-value li + li::before {
+    content: "·";
+    padding: 0 10px;
+    color: var(--color-axis);
+    font-weight: 400;
+  }
+  .ask-more {
+    margin-top: 8px;
+  }
+  .ask-more > summary {
+    cursor: pointer;
+    font-size: 0.84rem;
+    color: var(--color-accent);
+    margin-bottom: 6px;
   }
 
   .ask-layout {

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useId, useMemo, useState } from "react";
 import { buildChart } from "../charts/options";
-import type { DesignTokens, Registry } from "../data/types";
+import type { Cell, DesignTokens, Registry } from "../data/types";
 import type { ActiveFilter, ResolvedVisual } from "../lib/filters";
 import { MODE_BADGE, MODE_HELP } from "../lib/filters";
 import { plottedMetrics, resultsOf } from "../lib/present";
@@ -19,6 +19,12 @@ export interface VisualCardProps {
   activeFilter: ActiveFilter | null;
   onFilter: (f: ActiveFilter | null) => void;
   wide?: boolean;
+  /** Alternate views of the same question (a toggle in the card); `resolved` is the selected one. */
+  alternates?: { labels: string[]; index: number; onSelect: (i: number) => void };
+  /** Layout card id (data-card). */
+  cardId?: string;
+  /** Complete-path n for stage views that do not carry it. */
+  stagePaths?: Cell;
 }
 
 function ModeBadge({ resolved }: { resolved: ResolvedVisual }) {
@@ -32,11 +38,17 @@ function ModeBadge({ resolved }: { resolved: ResolvedVisual }) {
   );
 }
 
-export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide }: VisualCardProps) {
+export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide, alternates, cardId, stagePaths }: VisualCardProps) {
   const { visual, highlight } = resolved;
   const id = useId();
   const [view, setView] = useState<"chart" | "table">("chart");
   const [metricKey, setMetricKey] = useState<string | null>(null);
+  // A measure chosen for one view does not carry over to an alternate view.
+  const [shownKey, setShownKey] = useState(visual.key);
+  if (shownKey !== visual.key) {
+    setShownKey(visual.key);
+    setMetricKey(null);
+  }
   const first = resultsOf(visual)[0];
   const plotted = first ? plottedMetrics(first) : [];
   const localChoices = ["column", "horizontal_bar"].includes(visual.visual) && plotted.length > 1 ? plotted : [];
@@ -62,7 +74,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
   let body;
   if (visual.visual === "kpi") body = <Kpi visual={visual} />;
   else if (visual.visual === "table") body = <DataTable visual={visual} />;
-  else if (visual.visual === "stage_bar") body = <StageBar visual={visual} tokens={tokens} />;
+  else if (visual.visual === "stage_bar") body = <StageBar visual={visual} tokens={tokens} paths={stagePaths} />;
   else if (built && view === "chart")
     body = (
       <Suspense fallback={<div className="chart-skeleton" style={{ height: built.height }} aria-hidden="true" />}>
@@ -76,6 +88,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
       className={`card ${wide ? "card-wide" : ""} ${visual.visual === "kpi" ? "card-kpi" : ""}`}
       aria-labelledby={`${id}-q`}
       data-visual={visual.key}
+      data-card={cardId}
       data-testid="visual-card"
     >
       <header className="card-head">
@@ -85,6 +98,15 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
         </h3>
       </header>
       <ModeBadge resolved={resolved} />
+      {alternates && (
+        <div role="group" aria-label={`Show: ${alternates.labels.join(" or ")}`} className="seg seg-views" data-testid="view-toggle">
+          {alternates.labels.map((label, i) => (
+            <button key={label} type="button" aria-pressed={alternates.index === i} onClick={() => alternates.onSelect(i)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {(isChart || localChoices.length > 0) && (
         <div className="card-controls">
           {localChoices.length > 0 && view === "chart" && (

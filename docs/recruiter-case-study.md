@@ -110,7 +110,7 @@ It handles follow-ups ("what about P90?"), synonyms and small typos. It also ask
 | Quality | dbt tests, pytest, Vitest, Playwright at four viewports, an Ask golden-question set |
 | Delivery | GitHub Actions CI (Linux and Windows) and gated GitHub Pages deployment |
 
-The live site's Technical proof panel shows the test counts from the build that produced it.
+The live site's About & technical proof dialog (Technical proof tab) shows the test counts from the build that produced it.
 
 ## What This Project Demonstrates
 
