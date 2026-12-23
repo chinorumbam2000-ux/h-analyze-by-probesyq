@@ -20,7 +20,8 @@ function watchConsole(page: Page): string[] {
 
 async function open(page: Page, hash: string) {
   await page.goto(`./#/${hash}`);
-  await expect(page.getByTestId("visual-card").first()).toBeVisible();
+  // Data Quality leads with its health, findings and pipeline panels; its charts sit under Technical detail.
+  await expect(page.locator("[data-testid=visual-card], [data-testid=health-summary]").first()).toBeVisible();
 }
 
 test("every page loads with tier, navigation and charts, without console errors", async ({ page }) => {
@@ -33,8 +34,10 @@ test("every page loads with tier, navigation and charts, without console errors"
     await expect(page.getByTestId(`page-${p.slug}`)).toBeVisible();
     await expect(page.getByTestId("tier-badge")).toHaveText("MIMIC-IV Open Sample · Public Analytics");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.nav === "Data Quality & Pipeline" ? "Data Quality & Pipeline" : p.nav);
-    if (p.slug !== "data-quality") await expect(page.getByTestId("echart").first()).toBeVisible();
-    await expect(page.locator("[data-testid=echart] svg").first()).toBeVisible();
+    if (p.slug !== "data-quality") {
+      await expect(page.getByTestId("echart").first()).toBeVisible();
+      await expect(page.locator("[data-testid=echart] svg").first()).toBeVisible();
+    }
   }
   // Ask H-Analyze is a real navigation link (Phase 6); its behaviour is tested in ask.spec.ts.
   await expect(page.getByRole("navigation", { name: "Dashboard pages" }).getByRole("link", { name: "Ask H-Analyze" })).toHaveAttribute("href", "#/ask");
@@ -70,8 +73,10 @@ test("filters re-slice, highlight or explain, and reset", async ({ page }) => {
   // Switching dimension replaces the filter (one at a time).
   await page.getByTestId("filter-bar").getByLabel("Shift").selectOption("NIGHT");
   await expect(page.getByTestId("filter-bar").getByLabel("Lab priority")).toHaveValue("");
-  await page.getByRole("button", { name: "Reset filters" }).click();
-  await expect(page.getByText("No filter: all records.")).toBeVisible();
+  await expect(page.getByTestId("filter-chip")).toHaveText(/Shift: Night/i);
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+  await expect(page.getByText("Tip: Select a chart category to filter compatible visuals.")).toBeVisible();
   await expect(kpi.getByTestId("kpi-value")).toHaveText(before!);
   // No calendar controls anywhere.
   await expect(page.getByLabel(/date|month|year|week/i)).toHaveCount(0);
@@ -88,15 +93,20 @@ test("ED filters say which views follow them", async ({ page }) => {
 test("pages are composed in labelled sections, with alternate views and More detail", async ({ page }) => {
   await open(page, "overview");
   await expect(page.locator("[data-testid=visual-card]")).toHaveCount(8);
-  const next = page.getByRole("navigation", { name: "Explore next" });
-  await expect(next.getByRole("link")).toHaveText(["Compare ED flow →", "Explore laboratory performance →", "Ask H-Analyze →"]);
+  // Executive hierarchy: KPI strip, key findings, then the performance drivers.
+  const order = await page.evaluate(() =>
+    ["[aria-label='Headline figures']", "[data-testid=key-findings]", "[data-visual=ed_los_by_acuity]"].map((sel) => document.querySelector(sel)!.getBoundingClientRect().top),
+  );
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  await expect(page.getByRole("navigation", { name: "Explore next" })).toHaveCount(0);
+  await expect(page.getByTestId("page-note")).toHaveCount(0);
   await open(page, "bottlenecks");
   const ed = page.locator("[data-card=ed_pathway]");
   await expect(ed).toContainText("Complete paths: 149");
   await ed.getByRole("button", { name: "Total" }).click();
   await expect(ed).toHaveAttribute("data-visual", "ed_stage_total");
   await expect(ed).toContainText("Complete paths: 149");
-  await expect(page.getByText("Stage means are additive; medians are not.")).toBeVisible();
+  await expect(page.getByTestId("page-note")).toHaveText(["Stage means are additive; medians are not."]);
   await open(page, "lab");
   const more = page.getByTestId("more-detail");
   await expect(page.locator("[data-visual=lab_specimen_context]")).toHaveCount(0);
@@ -132,7 +142,7 @@ test("tooltips show category, value, n, status and a reading note", async ({ pag
   const bar = page.locator('[data-visual=ed_los_by_acuity] [data-testid=echart] svg path[fill="#257de0"]').first();
   await expect(bar).toBeVisible();
   await bar.hover({ force: true });
-  const tip = page.getByText("n = 18").locator("..");
+  const tip = page.locator("[data-visual=ed_los_by_acuity]").getByText("n = 18").locator("..");
   await expect(tip).toBeVisible();
   await expect(tip).toContainText("ESI 1");
   await expect(tip).toContainText("Median TAT");
@@ -145,7 +155,14 @@ test("chart table views and dialogs are keyboard reachable", async ({ page }) =>
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   const card = page.locator("[data-visual=ed_los_by_acuity]");
-  await card.getByRole("button", { name: "Table" }).click();
+  const menu = card.getByRole("button", { name: "More options: ED length of stay by acuity" });
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "View data" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(card.getByRole("table")).toContainText("Suppressed");
   await page.getByRole("button", { name: "About & technical proof" }).click();
   const dialog = page.getByRole("dialog");

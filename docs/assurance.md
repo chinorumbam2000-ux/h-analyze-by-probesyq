@@ -152,7 +152,7 @@ The report exits with an error, and Pages deploys nothing, if any comparison fai
 
 H-Analyze never claims to be certified accurate, 100% accurate or clinically validated.
 
-"✓ Calculation verified" appears on a chart only when the build's artifact passed and every metric of that chart is in the verified set.
+When the build's artifact passed, each page shows one indicator, "Analytical checks passed ✓". Its tooltip states the scope and the comparison count, and its wording is fixed. A chart's *Details and limitations* says "Calculation covered by the cross-engine analytical assurance tests" only when every metric of that chart is in the verified set. A per-chart badge was used until v0.7.0 and removed in the executive presentation pass ([executive-presentation.md](executive-presentation.md)), because it repeated the same statement on every card.
 
 ## Data reliability framework
 

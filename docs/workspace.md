@@ -141,14 +141,16 @@ Each measure has its eligible population, flagged count, exclusions, allowed dim
 ## Dashboard
 
 My Analysis is laid out for an operational review:
-1. **Executive Summary**: scope, data reliability and 3–5 findings, each with one decision consideration.
+Header: "My Analysis · Laboratory Turnaround-Time Performance" (or "Emergency Department Flow Performance"), one strip of records · analyzed · flagged · excluded, *Ask H-Analyze →* and one **Export** menu. Local processing is shown once, by the header badge *My Data · Local*. The file name and worksheet are under *Analysis details*.
+
+1. **Executive Summary**: scope, data reliability and 3–5 findings as a briefing list, each with its figure, an action category and one decision consideration.
 2. **KPIs**.
 3. **Performance drivers**.
 4. **Workflow performance**.
 5. **Distribution and variation**.
 6. **Volume, target and time patterns**.
-7. **Data quality**: board-readable issue labels, with the technical codes in a collapsed list.
-8. **Detail tables** and **About these figures**, both collapsed.
+7. **Data quality**: analyzed, flagged, excluded and the most material issue; every issue and its technical code under *Detailed quality findings*.
+8. **Detail tables** and **Analysis details** (source, eligible population, target, calendar answer, limitations), both collapsed.
 
 The findings are selected in a fixed order, not by how striking they are:
 - headline;
@@ -158,7 +160,7 @@ The findings are selected in a fixed order, not by how striking they are:
 - material data-quality issue;
 - long upper tail.
 
-*Print executive summary* opens a print view (save as PDF from the browser) with aggregates only. It contains no rows, identifiers or file name, and shows a period only when the dates were confirmed. Every chart has *Interpret this chart*. Rules and wording: [interpretation.md](interpretation.md).
+*Export → Executive summary (print or PDF)* opens a print view (save as PDF from the browser) with aggregates only. It contains no rows, identifiers or file name, and shows a period only when the dates were confirmed. Every chart has *Interpret*. Rules and wording: [interpretation.md](interpretation.md).
 
 | Section | Contents |
 |---|---|
@@ -173,7 +175,7 @@ Charts are chosen from the confirmed workflow, the measures, the mapped dimensio
 
 ## Ask H-Analyze ("My data")
 
-On the Ask page, *Public analytics* and *My data* are separate conversations. The "My data" badge reads **Analysis: My uploaded data**.
+On the Ask page, *Public analytics* and *My data* are separate conversations. The conversation badge reads **Analysis: My uploaded data**.
 
 Each question follows the same path:
 1. The question maps to a controlled intent: lookup, comparison, ranking, bottleneck, quality, method, target or interpretation. Interpretation intents ("Interpret this analysis", "What should leadership investigate?") reuse the Executive Summary rules.
@@ -196,8 +198,10 @@ Causal questions get an association caveat. No external model is used and no SQL
 
 ## Exports
 
-- **Download Analysis Summary**: JSON (`h-analyze-workspace-summary`, `contains_row_level_data: false`) or CSV. It contains aggregates by measure and category, quality counts, stage shares and the mapping. It never contains source rows.
-- **Download Mapping**: JSON (`h-analyze-workspace-mapping`). It contains column names, roles, confirmations, timestamp formats, calendar answer and targets, and no values. **Import mapping** re-applies it to a new file by column name and reports missing and ignored columns.
+All exports are in one **Export** menu.
+
+- **Analysis summary**: JSON (`h-analyze-workspace-summary`, `contains_row_level_data: false`) or CSV. It contains aggregates by measure and category, quality counts, stage shares and the mapping. It never contains source rows.
+- **Mapping configuration**: JSON (`h-analyze-workspace-mapping`). It contains column names, roles, confirmations, timestamp formats, calendar answer and targets, and no values. **Import mapping** re-applies it to a new file by column name and reports missing and ignored columns.
 
 ## Privacy
 

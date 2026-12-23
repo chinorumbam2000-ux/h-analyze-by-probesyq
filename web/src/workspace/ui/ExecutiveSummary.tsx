@@ -13,6 +13,7 @@ import { qualityLabel } from "../../interpret/language";
 import { LEVEL_LABEL, groupReliability } from "../../interpret/reliability";
 import type { ExecutiveSummary } from "../../interpret/summary";
 import { orderedReasons } from "../../interpret/summary";
+import { DECISION_LABEL } from "../../lib/titles";
 import type { WorkspaceDashboard } from "../dashboard";
 import { fmtCount, fmtShare } from "../format";
 import type { WorkspaceModel } from "../model";
@@ -85,13 +86,14 @@ export function GroupTable({ visual, summary }: { visual: Visual; summary: Execu
 }
 
 // ------------------------------------------------------------------------------ summary card
-export function ExecutiveSummaryCard({ summary, dashboard, onPrint }: { summary: ExecutiveSummary; dashboard: WorkspaceDashboard; onPrint: () => void }) {
+/** An executive briefing: one line per finding — its supporting figure, the statement and an action. */
+export function ExecutiveSummaryCard({ summary, dashboard }: { summary: ExecutiveSummary; dashboard: WorkspaceDashboard }) {
   const gv = groupVisual(dashboard, summary);
   return (
     <section className="card card-wide exec-summary" aria-labelledby="exec-h" data-testid="exec-summary">
       <div className="exec-head">
         <div>
-          <h2 id="exec-h" className="card-question">
+          <h2 id="exec-h" className="exec-title">
             Executive summary
           </h2>
           <p className="text-secondary exec-scope" data-testid="exec-scope">
@@ -99,21 +101,19 @@ export function ExecutiveSummaryCard({ summary, dashboard, onPrint }: { summary:
             {summary.period ? ` Period: ${summary.period.from} to ${summary.period.to}.` : ""}
           </p>
         </div>
-        <div className="exec-actions">
-          <ReliabilityIndicator reliability={summary.reliability} />
-          <button type="button" className="btn-reset" onClick={onPrint} data-testid="exec-print">
-            Print executive summary
-          </button>
-        </div>
+        <ReliabilityIndicator reliability={summary.reliability} />
       </div>
-      <ol className="exec-findings">
+      <ol className="brief">
         {summary.findings.map((f) => (
-          <li key={f.kind} data-testid="exec-finding" data-kind={f.kind}>
-            <p className="exec-finding-head">{f.heading}</p>
-            <p>{f.statement.text}</p>
-            <p className="exec-consideration">
-              <span className="font-semibold">Consideration:</span> {f.consideration.text}
-            </p>
+          <li key={f.kind} className="brief-item" data-testid="exec-finding" data-kind={f.kind}>
+            <p className="brief-figure">{f.statement.numbers[0]?.display ?? ""}</p>
+            <div className="brief-body">
+              <p className="brief-topic">{f.heading}</p>
+              <p className="brief-text">{f.statement.text}</p>
+              <p className="brief-consider">
+                <span className={`action-tag action-${f.decision_category}`}>{DECISION_LABEL[f.decision_category]}</span> {f.consideration.text}
+              </p>
+            </div>
           </li>
         ))}
       </ol>
@@ -141,62 +141,81 @@ export function ExecutiveSummaryCard({ summary, dashboard, onPrint }: { summary:
 // ------------------------------------------------------------------------------ data quality
 const ACTION_LABEL = { excluded: "Excluded", flagged: "Flagged for review", not_applicable: "Not applicable" } as const;
 
+/** Executive first: the record accounting and the most material issue; every reason code one click away. */
 export function QualitySection({ model }: { model: WorkspaceModel }) {
   const q = model.quality;
   const reasons = orderedReasons(q.reasons);
   const measure = (key: string | null) => (key ? (model.metrics.find((m) => m.key === key)?.label ?? key) : "Whole record");
+  const top = reasons.find((r) => r.action !== "not_applicable");
+  const tiles = [
+    { label: "Analyzed", value: fmtCount(q.ready + q.flagged), detail: `of ${fmtCount(q.sourceRows)} source rows` },
+    { label: "Flagged for review", value: fmtCount(q.flagged), detail: "kept in the analysis" },
+    { label: "Excluded", value: fmtCount(q.excluded), detail: `from ${model.primary.label}` },
+  ];
   return (
     <section aria-labelledby="ws-sec-quality" className="page-section" data-testid="ws-quality-section">
       <h2 id="ws-sec-quality" className="section-label">
         Data quality
       </h2>
       <div className="card card-wide">
-        <p className="card-question">
-          {fmtCount(q.sourceRows)} source rows: {fmtCount(q.ready)} ready, {fmtCount(q.flagged)} flagged for review, {fmtCount(q.excluded)} excluded from {model.primary.label}
-        </p>
-        {reasons.length === 0 ? (
-          <p className="text-secondary">No data-quality issues were found in this file.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table" data-testid="quality-table">
-              <thead>
-                <tr>
-                  <th scope="col">Issue</th>
-                  <th scope="col">Measure</th>
-                  <th scope="col">Handling</th>
-                  <th scope="col" className="num">
-                    Rows
-                  </th>
-                  <th scope="col" className="num">
-                    Share of rows
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {reasons.map((r) => (
-                  <tr key={`${r.code}|${r.metric ?? ""}|${r.action}`}>
-                    <th scope="row">{qualityLabel(r.code, model)}</th>
-                    <td>{measure(r.metric)}</td>
-                    <td>{ACTION_LABEL[r.action]}</td>
-                    <td className="num">{fmtCount(r.rows)}</td>
-                    <td className="num">{fmtShare(q.sourceRows ? r.rows / q.sourceRows : 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <dl className="health" data-testid="quality-summary">
+          {tiles.map((t) => (
+            <div key={t.label} className="health-tile">
+              <dt>{t.label}</dt>
+              <dd className="health-value">{t.value}</dd>
+              <dd className="health-detail">{t.detail}</dd>
+            </div>
+          ))}
+          <div className="health-tile">
+            <dt>Most material issue</dt>
+            <dd className="quality-top">{top ? qualityLabel(top.code, model) : "None found"}</dd>
+            <dd className="health-detail">
+              {top ? `${fmtCount(top.rows)} rows (${fmtShare(q.sourceRows ? top.rows / q.sourceRows : 0)}) · ${ACTION_LABEL[top.action].toLowerCase()}` : "No data-quality issues were found in this file."}
+            </dd>
           </div>
-        )}
+        </dl>
         {reasons.length > 0 && (
-          <details className="why">
-            <summary>Technical codes</summary>
-            <ul className="ws-list" data-testid="quality-codes">
-              {reasons.map((r) => (
-                <li key={`${r.code}|${r.metric ?? ""}|${r.action}`}>
-                  <code>{r.code}</code>
-                  {r.metric ? ` · ${r.metric}` : ""} · {r.action} · {r.scope} level
-                </li>
-              ))}
-            </ul>
+          <details className="exec-more" data-testid="quality-detail">
+            <summary>Detailed quality findings ({reasons.length})</summary>
+            <div className="table-wrap">
+              <table className="data-table" data-testid="quality-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Issue</th>
+                    <th scope="col">Measure</th>
+                    <th scope="col">Handling</th>
+                    <th scope="col" className="num">
+                      Rows
+                    </th>
+                    <th scope="col" className="num">
+                      Share of rows
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reasons.map((r) => (
+                    <tr key={`${r.code}|${r.metric ?? ""}|${r.action}`}>
+                      <th scope="row">{qualityLabel(r.code, model)}</th>
+                      <td>{measure(r.metric)}</td>
+                      <td>{ACTION_LABEL[r.action]}</td>
+                      <td className="num">{fmtCount(r.rows)}</td>
+                      <td className="num">{fmtShare(q.sourceRows ? r.rows / q.sourceRows : 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <details className="why">
+              <summary>Technical codes</summary>
+              <ul className="ws-list" data-testid="quality-codes">
+                {reasons.map((r) => (
+                  <li key={`${r.code}|${r.metric ?? ""}|${r.action}`}>
+                    <code>{r.code}</code>
+                    {r.metric ? ` · ${r.metric}` : ""} · {r.action} · {r.scope} level
+                  </li>
+                ))}
+              </ul>
+            </details>
           </details>
         )}
       </div>

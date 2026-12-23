@@ -8,6 +8,7 @@ export interface PageDef {
   product: string;
   nav: string;
   heading: string;
+  /** One-line page subtitle (presentation copy). */
   question: string;
 }
 
@@ -17,35 +18,35 @@ export const PAGES: PageDef[] = [
     product: "executive_overview",
     nav: "Executive Overview",
     heading: "Executive Overview",
-    question: "How long do ED stays and lab results take, and where does the sample fall against illustrative targets?",
+    question: "Healthcare operational performance across ED and laboratory workflows.",
   },
   {
     slug: "ed-flow",
     product: "ed_flow",
     nav: "ED Flow",
     heading: "ED Flow",
-    question: "Where does time go in the ED, and how does it differ by acuity, arrival mode and disposition?",
+    question: "Emergency department length of stay by acuity, arrival mode, disposition and shift.",
   },
   {
     slug: "lab",
     product: "lab_performance",
     nav: "Laboratory Performance",
     heading: "Laboratory Performance",
-    question: "How long do results take, for which priorities, tests, categories and care units, and when?",
+    question: "Laboratory turnaround time by priority, test, category, care unit and hour.",
   },
   {
     slug: "bottlenecks",
     product: "workflow_bottlenecks",
     nav: "Workflow Bottlenecks",
     heading: "Workflow Bottlenecks",
-    question: "Where does measurable healthcare workflow time accumulate?",
+    question: "Where measurable ED and laboratory workflow time accumulates.",
   },
   {
     slug: "data-quality",
     product: "data_quality",
     nav: "Data Quality & Pipeline",
     heading: "Data Quality & Pipeline",
-    question: "Can these numbers be trusted, and what did the pipeline do with every record?",
+    question: "Data health, material findings and pipeline status behind every figure.",
   },
 ];
 
@@ -55,8 +56,7 @@ export const ASK_PAGE: PageDef = {
   product: "",
   nav: "Ask H-Analyze",
   heading: "Ask H-Analyze",
-  question:
-    "Ask questions about the governed healthcare metrics in H-Analyze. Every numerical answer is grounded in approved analytical results.",
+  question: "Questions about the governed ED and laboratory metrics, answered from approved analytical results.",
 };
 
 /** Healthcare Data Workspace: the user's own file, analysed locally in the browser (ADR-011). */

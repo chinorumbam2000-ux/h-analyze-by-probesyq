@@ -34,9 +34,8 @@ export function PipelineLineage({ page, manifest, registry }: { page: ProductPag
   return (
     <section className="card card-wide" aria-labelledby="lineage-h" data-testid="pipeline-lineage" data-visual="pipeline_lineage">
       <header className="card-head">
-        <p className="eyebrow">Pipeline lineage</p>
-        <h3 id="lineage-h" className="card-question">
-          How does a source row become a number on this page?
+        <h3 id="lineage-h" className="card-title">
+          From source row to dashboard figure
         </h3>
       </header>
       <ol className="lineage">
@@ -89,9 +88,8 @@ export function Findings({ page }: { page: ProductPage }) {
   return (
     <section className="card card-wide" aria-labelledby="findings-h" data-testid="findings" data-visual="source_findings">
       <header className="card-head">
-        <p className="eyebrow">Source data-quality findings</p>
-        <h3 id="findings-h" className="card-question">
-          What issues did the source data contain, and how does the pipeline handle them?
+        <h3 id="findings-h" className="card-title">
+          Source issues and how the pipeline handles them
         </h3>
       </header>
       <div className="findings">
@@ -143,9 +141,8 @@ export function HealthSummary({ page }: { page: ProductPage }) {
   return (
     <section className="card card-wide" aria-labelledby="health-h" data-testid="health-summary" data-visual="health_summary">
       <header className="card-head">
-        <p className="eyebrow">Pipeline health</p>
-        <h3 id="health-h" className="card-question">
-          Did every row arrive, and what did the checks find?
+        <h3 id="health-h" className="card-title">
+          Rows, data tests and exclusions
         </h3>
       </header>
       <dl className="health">
@@ -157,7 +154,7 @@ export function HealthSummary({ page }: { page: ProductPage }) {
           </div>
         ))}
       </dl>
-      <p className="hint">Exclusions for every measure, each with its reason, are in the tables below.</p>
+      <p className="hint">Exclusions for every measure, each with its reason, are under Technical detail.</p>
     </section>
   );
 }

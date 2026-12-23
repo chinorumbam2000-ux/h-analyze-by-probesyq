@@ -1,14 +1,14 @@
 // "Interpret this chart" (ADR-012): a compact panel of deterministic statements built from the
-// chart's own displayed result, plus the "Calculation verified" and data-reliability indicators.
+// chart's own displayed result, the quiet data-reliability label, and the single page-level
+// "Analytical checks passed" indicator (one per page, not one per chart).
 import { useId } from "react";
-import type { Result } from "../data/types";
-import { isVerified, useAssurance } from "../interpret/assurance";
+import type { ReactNode } from "react";
+import { useAssurance } from "../interpret/assurance";
 import type { Interpretation } from "../interpret/engine";
 import type { Reliability } from "../interpret/reliability";
 
-const VERIFIED_TIP = "This metric's calculation is covered by H-Analyze's cross-engine analytical assurance tests.";
-
-function Indicator({ label, tip, className, testId }: { label: string; tip: string; className: string; testId: string }) {
+/** A focusable label with a tooltip (hover or keyboard focus). */
+export function Tip({ label, tip, className = "", testId }: { label: ReactNode; tip: string; className?: string; testId?: string }) {
   const id = useId();
   return (
     <span className={`indicator ${className}`} tabIndex={0} aria-describedby={id} data-testid={testId}>
@@ -20,16 +20,27 @@ function Indicator({ label, tip, className, testId }: { label: string; tip: stri
   );
 }
 
-export function VerifiedIndicator({ result }: { result: Result | undefined }) {
-  const assurance = useAssurance();
-  if (!isVerified(assurance, result)) return null;
-  return <Indicator label="✓ Calculation verified" tip={VERIFIED_TIP} className="indicator-verified" testId="verified" />;
+const n = (x: number) => x.toLocaleString("en-US");
+
+/**
+ * One indicator per page: shown only when this build's analytical assurance run passed. The
+ * tooltip states the scope exactly; the full results are in About & technical proof.
+ */
+export function AssuranceIndicator() {
+  const a = useAssurance();
+  if (!a || a.status !== "passed") return null;
+  const tip = `${a.public_wording.calculation_verification}. Turnaround-time and workflow-stage calculations in this build were re-checked against an independent reference implementation: ${n(a.comparisons.total)} comparisons, ${n(a.failed_comparisons)} failed. Volume, coverage and pipeline counts are checked by the pipeline's data tests. Details: About & technical proof.`;
+  return (
+    <span className="assurance-line">
+      <Tip label={<>Analytical checks passed <span aria-hidden="true">✓</span></>} tip={tip} className="indicator-assurance" testId="assurance-indicator" />
+    </span>
+  );
 }
 
 export function ReliabilityIndicator({ reliability }: { reliability: Reliability | null | undefined }) {
   if (!reliability) return null;
-  const tip = `${reliability.summary}${reliability.notAssessed.length ? ` Not assessed for this result: ${reliability.notAssessed.join(", ")}.` : ""} Data reliability describes the data behind the result; it is not statistical confidence.`;
-  return <Indicator label={`Data reliability: ${reliability.label}`} tip={tip} className={`indicator-rel rel-${reliability.level}`} testId="reliability" />;
+  const tip = `${reliability.summary}${reliability.reasons.length ? ` ${reliability.reasons.join(" ")}` : ""}${reliability.notAssessed.length ? ` Not assessed for this result: ${reliability.notAssessed.join(", ")}.` : ""} Data reliability describes the data behind the result; it is not statistical confidence.`;
+  return <Tip label={`Reliability: ${reliability.label}`} tip={tip} className={`indicator-rel rel-${reliability.level}`} testId="reliability" />;
 }
 
 function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId: string }) {

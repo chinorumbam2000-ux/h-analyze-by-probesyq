@@ -1,6 +1,9 @@
 // Step 4, My Analysis: the generated dashboard over the uploaded data. Every figure comes from
 // the workspace metric registry, computed locally from detail records (no median of medians).
 import { useMemo, useState } from "react";
+import CardMenu from "../../components/CardMenu";
+import { FILTER_TIP, FilterChip } from "../../components/FilterBar";
+import { AssuranceIndicator } from "../../components/Interpret";
 import { StatusChip } from "../../components/Kpi";
 import VisualCard from "../../components/VisualCard";
 import type { Registry } from "../../data/types";
@@ -9,18 +12,24 @@ import type { InterpretContext } from "../../interpret/engine";
 import { workspaceRegistry } from "../analytics";
 import type { DashCard, KpiTile } from "../dashboard";
 import { fmtCount } from "../format";
-import { WORKFLOWS } from "../semantics";
+import type { WorkflowKey } from "../semantics";
 import type { WorkspaceState } from "../store";
 import { workspace } from "../store";
 import { ExecutivePrint, ExecutiveSummaryCard, QualitySection } from "./ExecutiveSummary";
 
+/** Board-facing analysis titles (presentation copy). */
+const ANALYSIS_TITLE: Record<WorkflowKey, string> = {
+  lab: "Laboratory Turnaround-Time Performance",
+  ed: "Emergency Department Flow Performance",
+};
+
 function Tile({ k }: { k: KpiTile }) {
   return (
     <div className="card card-kpi kpi-tile" data-testid="ws-kpi" data-kpi={k.key}>
-      <p className="eyebrow">{k.label}</p>
+      <p className="kpi-label">{k.label}</p>
       <p className="kpi-value">{k.cell.display}</p>
-      <p className="hint">{k.detail}</p>
       {k.status && <StatusChip status={k.status.status} label={k.status.label} threshold={k.status.threshold} name="user-provided target" />}
+      <p className="kpi-context">{k.detail}</p>
     </div>
   );
 }
@@ -56,6 +65,7 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
   const activeDim = dims.find((x) => x.key === (s.filter?.dimension ?? filterDim)) ?? dims[0];
   const q = model.quality;
   const source = s.file?.synthetic ? "Synthetic sample data" : s.file?.name;
+  const filterLabel = s.filter ? `${activeDim?.label ?? s.filter.dimension}: ${activeDim?.values.find((v) => v.value === s.filter!.value)?.label ?? s.filter.value}` : null;
   const [printing, setPrinting] = useState(false);
   // One interpretation context per dashboard: the KPI row of the same measure and filter.
   const interpret = useMemo(() => (d ? workspaceContext(d, model) : null), [d, model]);
@@ -66,19 +76,41 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
   return (
     <div className="ws-stack" data-testid="ws-analysis">
       <section className="ws-analysis-head" aria-labelledby="ws-an-h">
-        <div className="ws-row">
-          <h2 id="ws-an-h" className="ws-an-title">
-            My Analysis · {WORKFLOWS[model.workflow].label}
-          </h2>
-          <span className="tier-badge" data-testid="ws-badge">
-            Analysis: My uploaded data
-          </span>
+        <div className="ws-an-row">
+          <div>
+            <div className="page-title-row">
+              <h2 id="ws-an-h" className="ws-an-title">
+                My Analysis · {ANALYSIS_TITLE[model.workflow]}
+              </h2>
+              <AssuranceIndicator />
+            </div>
+            <p className="ws-meta" data-testid="ws-meta">
+              {fmtCount(q.sourceRows)} records · {fmtCount(q.ready + q.flagged)} analyzed · {fmtCount(q.flagged)} flagged · {fmtCount(q.excluded)} excluded
+            </p>
+          </div>
+          <div className="ws-an-actions" data-testid="ws-analysis-actions">
+            <button type="button" className="btn-primary" onClick={onAsk} data-testid="ws-ask">
+              Ask H-Analyze <span aria-hidden="true">→</span>
+            </button>
+            <CardMenu
+              label="Export"
+              buttonText="Export"
+              buttonClass="btn-reset btn-menu"
+              testId="ws-export"
+              groups={[
+                {
+                  label: "Aggregates and mapping only, never source rows",
+                  items: [
+                    ...(d && s.summary ? [{ label: "Executive summary (print or PDF)", onSelect: () => setPrinting(true), testId: "exec-print" }] : []),
+                    { label: "Analysis summary (CSV)", onSelect: () => void workspace.downloadSummary("csv"), testId: "export-csv" },
+                    { label: "Analysis summary (JSON)", onSelect: () => void workspace.downloadSummary("json"), testId: "export-json" },
+                    { label: "Mapping configuration", onSelect: () => workspace.downloadMapping(), testId: "export-mapping" },
+                  ],
+                },
+              ]}
+            />
+          </div>
         </div>
-        <p className="text-secondary">
-          Source: {source}
-          {s.file?.sheet ? `, worksheet “${s.file.sheet}”` : ""} · computed locally in this browser · {fmtCount(q.sourceRows)} rows: {fmtCount(q.ready)} ready, {fmtCount(q.flagged)}{" "}
-          flagged, {fmtCount(q.excluded)} excluded
-        </p>
       </section>
 
       <div className="filter-bar" data-testid="ws-controls">
@@ -130,20 +162,19 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
               </div>
             </>
           )}
-          <button type="button" className="btn-reset" disabled={!s.filter} onClick={() => workspace.setFilter(null)}>
-            Reset filter
-          </button>
+          <p className="filter-status" role="status" aria-live="polite">
+            {s.dashboardBusy ? (
+              "Building analytics…"
+            ) : filterLabel ? (
+              <FilterChip label={filterLabel} onClear={() => workspace.setFilter(null)} />
+            ) : dims.length > 0 ? (
+              <span className="filter-tip">{FILTER_TIP}</span>
+            ) : null}
+          </p>
         </div>
-        <p className="filter-status" role="status" aria-live="polite">
-          {s.dashboardBusy
-            ? "Building analytics…"
-            : s.filter
-              ? `Filtered: ${activeDim?.label ?? s.filter.dimension} = ${activeDim?.values.find((v) => v.value === s.filter!.value)?.label ?? s.filter.value}. Click a highlighted category again to clear it.`
-              : "Showing all eligible records. Click a bar in a group chart to filter."}
-        </p>
       </div>
 
-      {d && s.summary && <ExecutiveSummaryCard summary={s.summary} dashboard={d} onPrint={() => setPrinting(true)} />}
+      {d && s.summary && <ExecutiveSummaryCard summary={s.summary} dashboard={d} />}
       {d && (
         <>
           <section aria-label="Headline figures" className="kpi-grid" data-testid="ws-kpis">
@@ -184,40 +215,27 @@ export default function AnalysisStep({ s, baseRegistry, onAsk }: { s: WorkspaceS
 
       <details className="more-detail" data-testid="ws-method">
         <summary>
-          <span className="section-label">About these figures</span>
-          <span className="more-detail-list">Definitions, display minimums, target and limitations</span>
+          <span className="section-label">Analysis details</span>
+          <span className="more-detail-list">Source, population, target and limitations of this analysis</span>
         </summary>
         <div className="card card-wide">
           <ul className="ws-list">
             <li>
+              Source: {source}
+              {s.file?.sheet ? `, worksheet “${s.file.sheet}”` : ""}.
+            </li>
+            <li>
               {metric.label}: {metric.eligibleLabel}. {fmtCount(metric.eligible)} of {fmtCount(metric.population)} records are measured.
             </li>
-            <li>Medians, P90 and quartiles are computed from each group&apos;s own records, never averaged from other statistics.</li>
-            <li>Values marked † come from fewer records than the display minimum (10 for medians and means, 30 for P90) and are unstable.</li>
-            <li>{metric.target === null ? "No target configured." : `User-provided target: ${fmtCount(metric.target)} min (entered by you; not a benchmark).`}</li>
+            <li>{metric.target === null ? "No target was entered." : `User-provided target: ${fmtCount(metric.target)} min (entered by you; not a benchmark).`}</li>
+            <li>{model.calendar ? "Dates were confirmed as real calendar dates, so the period is shown." : "Dates were not confirmed as real calendar dates, so no period or calendar view is shown."}</li>
             {metric.limitations.map((l) => (
               <li key={l}>{l}</li>
             ))}
-            <li>These are descriptive operational figures. They do not show causes and are not clinical advice.</li>
           </ul>
         </div>
       </details>
 
-      <div className="ws-actions" data-testid="ws-analysis-actions">
-        <button type="button" className="btn-primary" onClick={onAsk} data-testid="ws-ask">
-          Ask H-Analyze about this analysis
-        </button>
-        <button type="button" className="btn-reset" onClick={() => void workspace.downloadSummary("json")}>
-          Download Analysis Summary (JSON)
-        </button>
-        <button type="button" className="btn-reset" onClick={() => void workspace.downloadSummary("csv")}>
-          Download Analysis Summary (CSV)
-        </button>
-        <button type="button" className="btn-reset" onClick={() => workspace.downloadMapping()}>
-          Download Mapping
-        </button>
-      </div>
-      <p className="hint">Downloads contain aggregates and the column mapping only, never source rows.</p>
       {printing && d && s.summary && (
         <ExecutivePrint summary={s.summary} dashboard={d} model={model} registry={registry} source={printSource} onClose={() => setPrinting(false)} />
       )}

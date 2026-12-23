@@ -1,13 +1,21 @@
+// A board-facing chart card: title, one-line subtitle, the visual, and only the notes that change
+// how it is read. "Interpret" is the one visible action; viewing the data table, choosing the
+// measure shown and the chart's details and limitations sit in a small "•••" menu. Every figure
+// is the governed result exactly as before — this component only decides what is shown.
 import { Suspense, lazy, useId, useMemo, useState } from "react";
 import { buildChart } from "../charts/options";
 import type { Cell, DesignTokens, Registry } from "../data/types";
 import type { ActiveFilter, ResolvedVisual } from "../lib/filters";
 import { MODE_BADGE, MODE_HELP } from "../lib/filters";
+import { isVerified, useAssurance } from "../interpret/assurance";
 import type { InterpretContext } from "../interpret/engine";
 import { interpretVisual } from "../interpret/engine";
 import { plottedMetrics, resultsOf, subtitleFor } from "../lib/present";
+import { displayTitle } from "../lib/titles";
+import type { MenuGroup } from "./CardMenu";
+import CardMenu from "./CardMenu";
 import DataTable from "./DataTable";
-import { InterpretPanel, ReliabilityIndicator, VerifiedIndicator } from "./Interpret";
+import { InterpretPanel, ReliabilityIndicator, Tip } from "./Interpret";
 import Kpi from "./Kpi";
 import StageBar from "./StageBar";
 
@@ -30,24 +38,36 @@ export interface VisualCardProps {
   stagePaths?: Cell;
   /** Interpretation context (ADR-012); without it the card offers no interpretation. */
   interpret?: InterpretContext | null;
+  /** Card title shown instead of the governed visual title (workspace cards pass none). */
+  title?: string;
 }
 
+/** Chart notes that change how the chart is read stay visible; the rest move to Details. */
+const MATERIAL_NOTE = /^Box/;
+
+/**
+ * Shown only while a page filter is active, and only as loud as it needs to be: "Filtered",
+ * "Highlighted" and "Not applicable" as a small label; "Not filtered" as quiet text, so a
+ * whole-sample figure is never mistaken for a filtered one. The explanation is a tooltip.
+ */
 function ModeBadge({ resolved }: { resolved: ResolvedVisual }) {
   if (!resolved.mode) return null;
   const help = resolved.reason ?? MODE_HELP[resolved.mode];
+  const quiet = resolved.mode === "fixed" || resolved.mode === "not_sliced";
   return (
-    <p className={`mode-badge mode-${resolved.mode}`} data-testid="mode-badge" data-mode={resolved.mode}>
-      <span className="font-semibold">{MODE_BADGE[resolved.mode]}</span>
-      <span className="text-secondary"> · {help}</span>
+    <p className={`mode-badge mode-${resolved.mode} ${quiet ? "is-quiet" : ""}`} data-testid="mode-badge" data-mode={resolved.mode}>
+      <Tip label={MODE_BADGE[resolved.mode]} tip={help} className="mode-tip" />
     </p>
   );
 }
 
-export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide, alternates, cardId, stagePaths, interpret }: VisualCardProps) {
+export default function VisualCard({ resolved, registry, tokens, crossFilter, activeFilter, onFilter, wide, alternates, cardId, stagePaths, interpret, title }: VisualCardProps) {
   const { visual, highlight } = resolved;
   const id = useId();
+  const assurance = useAssurance();
   const [view, setView] = useState<"chart" | "table">("chart");
   const [explain, setExplain] = useState(false);
+  const [details, setDetails] = useState(false);
   // The interpretation reads the same result object this card draws (no other data path).
   const interp = useMemo(() => (interpret ? interpretVisual(visual, interpret) : null), [visual, interpret]);
   const [metricKey, setMetricKey] = useState<string | null>(null);
@@ -62,6 +82,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
   const localChoices = ["column", "horizontal_bar"].includes(visual.visual) && plotted.length > 1 ? plotted : [];
   // With one bar per definition, "All" would mean the first measure: offer the measures only.
   const allowAll = !(visual.series && (first?.request.dimensions ?? []).length === 1);
+  const isKpi = visual.visual === "kpi";
 
   const built = useMemo(
     () => buildChart(visual, { tokens, registry, highlight, metricKey }),
@@ -69,7 +90,7 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
   );
 
   const isChart = built !== null;
-  const showControls = isChart || localChoices.length > 0 || !!interp;
+  const canTable = isChart;
   const onCategoryClick =
     crossFilter && built?.categories && built.categories.dimension === crossFilter
       ? (i: number) => {
@@ -81,10 +102,11 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
       : undefined;
 
   let body;
-  if (visual.visual === "kpi") body = <Kpi visual={visual} />;
+  if (isKpi) body = <Kpi visual={visual} />;
+  else if (view === "table" && canTable) body = <DataTable visual={visual} />;
   else if (visual.visual === "table") body = <DataTable visual={visual} />;
   else if (visual.visual === "stage_bar") body = <StageBar visual={visual} tokens={tokens} paths={stagePaths} />;
-  else if (built && view === "chart")
+  else if (built)
     body = (
       <Suspense fallback={<div className="chart-skeleton" style={{ height: built.height }} aria-hidden="true" />}>
         <EChart option={built.option} height={built.height} label={built.summary} onCategoryClick={onCategoryClick} />
@@ -92,28 +114,79 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
     );
   else body = <DataTable visual={visual} />;
 
+  const notes = built?.footnotes ?? [];
+  const visibleNotes = [...(visual.note ? [visual.note] : []), ...notes.filter((n) => MATERIAL_NOTE.test(n))];
+  const technicalNotes = notes.filter((n) => !MATERIAL_NOTE.test(n));
+  const limitation = first?.definition?.known_limitation;
+  const verified = isVerified(assurance, first);
+
+  const groups: MenuGroup[] = [];
+  if (canTable) {
+    groups.push({
+      items: [
+        {
+          label: view === "chart" ? "View data" : "View chart",
+          onSelect: () => setView((v) => (v === "chart" ? "table" : "chart")),
+          testId: "view-data",
+        },
+      ],
+    });
+  }
+  if (localChoices.length > 0 && view === "chart") {
+    const opts = [...(allowAll ? [{ key: null as string | null, display_name: "All measures" }] : []), ...localChoices];
+    groups.push({
+      label: "Measure shown",
+      items: opts.map((m, i) => ({
+        label: m.display_name.replace(" TAT", ""),
+        checked: metricKey === m.key || (!allowAll && metricKey === null && i === 0),
+        onSelect: () => setMetricKey(m.key),
+      })),
+    });
+  }
+  groups.push({ items: [{ label: details ? "Hide details" : "Details and limitations", onSelect: () => setDetails((d) => !d), testId: "view-details" }] });
+
+  const heading = title ?? displayTitle(visual);
+  const subtitle = !isKpi && interpret ? subtitleFor(visual, interpret.unitPlural, interpret.targetName) : null;
+  const reliability = !isKpi && interpret ? interpret.reliability : null;
+
   return (
     <article
-      className={`card ${wide ? "card-wide" : ""} ${visual.visual === "kpi" ? "card-kpi" : ""}`}
+      className={`card ${wide ? "card-wide" : ""} ${isKpi ? "card-kpi" : ""}`}
       aria-labelledby={`${id}-q`}
       data-visual={visual.key}
       data-card={cardId}
       data-testid="visual-card"
     >
       <header className="card-head">
-        <p className="eyebrow">{visual.title}</p>
-        <h3 id={`${id}-q`} className="card-question">
-          {visual.question}
-        </h3>
-        {visual.visual !== "kpi" && interpret && (
-          <p className="card-subtitle" data-testid="card-subtitle">
-            {subtitleFor(visual, interpret.unitPlural, interpret.targetName)}
-          </p>
-        )}
-        {visual.visual !== "kpi" && (
-          <div className="indicators">
-            <VerifiedIndicator result={first} />
-            {interpret && <ReliabilityIndicator reliability={interpret.reliability} />}
+        <div className="card-title-row">
+          <h3 id={`${id}-q`} className={isKpi ? "kpi-label" : "card-title"}>
+            {heading}
+          </h3>
+          <div className="card-actions">
+            {interp && (
+              <button
+                type="button"
+                className="btn-interpret"
+                aria-label="Interpret this chart"
+                aria-expanded={explain}
+                aria-controls={`${id}-interp`}
+                onClick={() => setExplain((x) => !x)}
+                data-testid="interpret-btn"
+              >
+                Interpret
+              </button>
+            )}
+            {!isKpi && <CardMenu label={`More options: ${heading}`} groups={groups} testId="card-menu" />}
+          </div>
+        </div>
+        {(subtitle || reliability) && (
+          <div className="card-meta">
+            {subtitle && (
+              <p className="card-subtitle" data-testid="card-subtitle">
+                {subtitle}
+              </p>
+            )}
+            <ReliabilityIndicator reliability={reliability} />
           </div>
         )}
       </header>
@@ -127,63 +200,48 @@ export default function VisualCard({ resolved, registry, tokens, crossFilter, ac
           ))}
         </div>
       )}
-      {showControls && (
-        <div className="card-controls">
-          {localChoices.length > 0 && view === "chart" && (
-            <div role="group" aria-label="Measure shown (this chart only)" className="seg">
-              <span className="seg-label">This chart:</span>
-              {[...(allowAll ? [{ key: null as string | null, display_name: "All" }] : []), ...localChoices].map((m, i) => (
-                <button
-                  key={m.key ?? "all"}
-                  type="button"
-                  aria-pressed={metricKey === m.key || (!allowAll && metricKey === null && i === 0)}
-                  onClick={() => setMetricKey(m.key)}
-                >
-                  {m.display_name.replace(" TAT", "")}
-                </button>
-              ))}
-            </div>
-          )}
-          {interp && (
-            <button
-              type="button"
-              className="btn-interpret ml-auto"
-              aria-expanded={explain}
-              aria-controls={`${id}-interp`}
-              onClick={() => setExplain((x) => !x)}
-              data-testid="interpret-btn"
-            >
-              Interpret this chart
-            </button>
-          )}
-          {isChart && (
-            <div role="group" aria-label="View" className={`seg ${interp ? "" : "ml-auto"}`}>
-              <button type="button" aria-pressed={view === "chart"} onClick={() => setView("chart")}>
-                Chart
-              </button>
-              <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>
-                Table
-              </button>
-            </div>
-          )}
-        </div>
-      )}
       {interp && explain && <InterpretPanel interp={interp} id={`${id}-interp`} onClose={() => setExplain(false)} />}
-      <div className="card-body">{body}</div>
-      {onCategoryClick && view === "chart" && (
-        <p className="hint">Click a category to filter this page by {crossFilter?.replaceAll("_", " ")}.</p>
+      {view === "table" && canTable && (
+        <p className="card-viewing">
+          Data table ·{" "}
+          <button type="button" className="btn-link" onClick={() => setView("chart")}>
+            Show chart
+          </button>
+        </p>
       )}
-      {(built?.footnotes.length || visual.note) && (
+      <div className="card-body">{body}</div>
+      {visibleNotes.length > 0 && (
         <ul className="footnotes">
-          {visual.note && <li className="font-medium">{visual.note}</li>}
-          {built?.footnotes.map((f) => <li key={f}>{f}</li>)}
+          {visibleNotes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
         </ul>
       )}
-      <details className="why">
-        <summary>Why this chart</summary>
-        <p>{visual.why}</p>
-        {first?.definition?.known_limitation && <p className="text-secondary">{first.definition.known_limitation}</p>}
-      </details>
+      {details && (
+        <section className="card-details" aria-label={`Details: ${heading}`} data-testid="card-details">
+          <p>
+            <span className="font-semibold">Question:</span> {visual.question}
+          </p>
+          {visual.why && (
+            <p>
+              <span className="font-semibold">Why this view:</span> {visual.why}
+            </p>
+          )}
+          {limitation && (
+            <p>
+              <span className="font-semibold">Limitation:</span> {limitation}
+            </p>
+          )}
+          {technicalNotes.length > 0 && (
+            <ul>
+              {technicalNotes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
+          {verified && <p>Calculation covered by the cross-engine analytical assurance tests.</p>}
+        </section>
+      )}
     </article>
   );
 }

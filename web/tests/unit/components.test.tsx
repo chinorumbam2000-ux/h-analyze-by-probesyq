@@ -23,27 +23,45 @@ describe("FilterBar", () => {
     { dimension: "acuity", label: "Triage acuity", description: "", values: [{ value: "ESI_2", label: "ESI 2", slice: "a" }] },
     { dimension: "shift", label: "Shift", description: "", values: [{ value: "DAY", label: "Day", slice: "b" }] },
   ];
-  it("offers only governed values, no date control, and a reset", async () => {
+  it("offers only governed values, no date control, and the active filter as a removable chip", async () => {
     const onChange = vi.fn();
     render(<FilterBar filters={filters} active={{ dimension: "acuity", value: "ESI_2" }} onChange={onChange} />);
     expect(screen.queryByLabelText(/date|month|year|week/i)).toBeNull();
-    expect(screen.getByText(/Filtered to/)).toHaveTextContent("Triage acuity: ESI 2");
+    expect(screen.getByTestId("filter-chip")).toHaveTextContent("Triage acuity: ESI 2");
+    // One way to clear a single filter: the chip itself (no separate Reset button, no instruction sentence).
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText("Shift"), "DAY");
     expect(onChange).toHaveBeenLastCalledWith({ dimension: "shift", value: "DAY" });
-    await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear filter", description: "Triage acuity: ESI 2" }));
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+  it("shows one page-level hint when no filter is active, and nothing on pages without filters", () => {
+    const { container, rerender } = render(<FilterBar filters={filters} active={null} onChange={() => {}} />);
+    expect(screen.getByText("Tip: Select a chart category to filter compatible visuals.")).toBeInTheDocument();
+    rerender(<FilterBar filters={[]} active={null} onChange={() => {}} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
 describe("VisualCard", () => {
-  it("labels how a chart responds to the filter and offers a table view", async () => {
+  it("labels how a chart responds to the filter and offers the table from its menu", async () => {
     const resolved = resolveVisual(acuityVisual(), { dimension: "shift", value: "DAY" }, null);
     render(<VisualCard resolved={resolved} registry={registry} tokens={registry.design_tokens} crossFilter="acuity" activeFilter={{ dimension: "shift", value: "DAY" }} onFilter={() => {}} />);
-    expect(screen.getByRole("heading", { name: "Do higher-acuity patients stay longer?" })).toBeInTheDocument();
-    expect(screen.getByTestId("mode-badge")).toHaveTextContent("All records");
+    // One title (no eyebrow + question + title); the governed question stays in the card details.
+    expect(screen.getByRole("heading", { name: "ED length of stay by acuity" })).toBeInTheDocument();
+    expect(screen.queryByText("Do higher-acuity patients stay longer?")).toBeNull();
+    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Not filtered");
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Too few stays.");
-    await userEvent.click(screen.getByRole("button", { name: "Table" }));
+    // No Chart/Table buttons, no per-card filter instruction, no "Why this chart".
+    expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+    expect(screen.queryByText(/Click a category/)).toBeNull();
+    expect(screen.queryByText("Why this chart")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More options: ED length of stay by acuity" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "View data" }));
     expect(screen.getByRole("table")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More options: ED length of stay by acuity" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Details and limitations" }));
+    expect(screen.getByTestId("card-details")).toHaveTextContent("Do higher-acuity patients stay longer?");
   });
 });
 

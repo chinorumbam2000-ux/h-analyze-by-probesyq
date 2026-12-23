@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLoad } from "./data/context";
 import type { AboutTab } from "./components/Panels";
-import { About, REPO_URL } from "./components/Panels";
+import { About, PHYSIONET_URL, REPO_URL } from "./components/Panels";
+import { Tip } from "./components/Interpret";
 import { AssuranceProvider } from "./interpret/assurance";
 import Page from "./pages/Page";
 import { ASK_PAGE, PAGES, WORKSPACE_PAGE, hrefFor, useRoute } from "./lib/route";
@@ -56,9 +57,7 @@ export default function App() {
           </div>
           <div className="header-actions">
             {route.page.slug === WORKSPACE_PAGE.slug || (route.page.slug === ASK_PAGE.slug && bridge.context === "workspace" && bridge.link) ? (
-              <span className="tier-badge" data-testid="tier-badge" title="Your file is processed locally in this browser and is not uploaded by H-Analyze.">
-                Healthcare Data Workspace · processed locally
-              </span>
+              <Tip label="My Data · Local" tip="Processed in this browser; not uploaded." className="tier-badge" testId="tier-badge" />
             ) : (
               <span className="tier-badge" data-testid="tier-badge" title={tier.scope_note}>
                 {tier.label}
@@ -114,36 +113,6 @@ export default function App() {
         </nav>
       </header>
       <main id="main" ref={main} className="shell">
-        {route.page.slug === "overview" && (
-          <>
-            <p className="intro">
-              H-Analyze examines ED and laboratory turnaround times with a tested dbt/DuckDB pipeline and governed metrics, on real de-identified MIMIC-IV data.
-            </p>
-            <ul className="modes" aria-label="Two ways to use H-Analyze" data-testid="modes">
-              <li className="mode-option">
-                <p className="mode-title">Explore Public Analytics</p>
-                <p className="mode-text">Governed ED and laboratory metrics from de-identified MIMIC-IV data, below and on the pages above.</p>
-                <button type="button" className="btn-link" onClick={() => main.current?.querySelector<HTMLElement>(".page-head")?.scrollIntoView({ block: "start" })}>
-                  Explore Public Analytics
-                </button>
-              </li>
-              <li className="mode-option">
-                <p className="mode-title">Analyze Your Data</p>
-                <p className="mode-text">Map your own laboratory or ED workflow file and get a governed analysis. Processed locally in this browser; not uploaded.</p>
-                <a
-                  href={hrefFor(WORKSPACE_PAGE.slug)}
-                  className="btn-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    go(WORKSPACE_PAGE.slug);
-                  }}
-                >
-                  Analyze Your Data
-                </a>
-              </li>
-            </ul>
-          </>
-        )}
         {route.page.slug === WORKSPACE_PAGE.slug ? (
           <Suspense fallback={<p className="loading">Loading the Healthcare Data Workspace…</p>}>
             <Workspace registry={registry} onGo={go} />
@@ -168,11 +137,7 @@ export default function App() {
       <footer className="site-footer">
         <div className="shell">
           <p>
-            {tier.label} · Data: PhysioNet ·{" "}
-            <button type="button" className="btn-link" onClick={() => setAbout("method")}>
-              Methodology
-            </button>{" "}
-            · <a href={REPO_URL}>Source</a>
+            {tier.label} · <a href={PHYSIONET_URL}>PhysioNet</a> · <a href={REPO_URL}>Source</a>
           </p>
         </div>
       </footer>

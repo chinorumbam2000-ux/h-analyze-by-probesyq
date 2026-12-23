@@ -45,13 +45,14 @@ test("loads from the navigation with title, subtitle, tier and starters, without
   await page.goto("./#/overview");
   await page.getByRole("navigation", { name: "Dashboard pages" }).getByRole("link", { name: "Ask H-Analyze" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask H-Analyze");
-  await expect(page.getByText("Every numerical answer is grounded in approved analytical results.")).toBeVisible();
+  await expect(page.getByText("answered from approved analytical results.")).toBeVisible();
   await expect(page.getByTestId("ask-tier")).toHaveText("MIMIC-IV Open Sample · Public Analytics");
   const starters = page.getByTestId("ask-starters").getByRole("button");
   await expect(starters.first()).toBeVisible(); // starters render once the registry has loaded
   // Six starters first; the rest are one click away.
   expect(await starters.count()).toBe(6);
-  await expect(page.getByTestId("ask-trust").getByRole("listitem")).toHaveText(["Governed metrics", "Evidence for every number", "Disclosure-safe"]);
+  // One subtle trust line; the evidence panel proves the rest.
+  await expect(page.getByTestId("ask-trust")).toHaveText("Governed, disclosure-safe results · evidence for every number · no SQL, no AI language model");
   await page.getByTestId("ask-more-starters").locator("summary").click();
   expect(await starters.count()).toBeGreaterThan(6);
   expect(await starters.count()).toBeLessThanOrEqual(10);

@@ -2,45 +2,69 @@ import { useEffect, useRef, useState } from "react";
 import { useLoad } from "../data/context";
 import type { Manifest, Registry, SlicePage, Visual } from "../data/types";
 import FilterBar from "../components/FilterBar";
+import { AssuranceIndicator, Tip } from "../components/Interpret";
 import { Findings, HealthSummary, PipelineLineage } from "../components/Pipeline";
 import VisualCard from "../components/VisualCard";
 import { publishedContext } from "../interpret/context";
+import type { Interpretation } from "../interpret/engine";
+import { interpretVisual } from "../interpret/engine";
 import type { ActiveFilter } from "../lib/filters";
 import { crossFilterDimension, resolveVisual, slicePath } from "../lib/filters";
-import type { CardSpec, NextLink } from "../lib/layout";
+import type { CardSpec } from "../lib/layout";
 import { LAYOUT, resolveFocus } from "../lib/layout";
 import type { PageDef } from "../lib/route";
-import { hrefFor } from "../lib/route";
+import { DECISION_LABEL, displayTitle } from "../lib/titles";
 
 const WIDE = new Set(["heatmap", "funnel"]);
 
+/**
+ * Page-level notes are reserved for statements without which the page is misread. Everything
+ * else (eligible detail rows, illustrative targets, shifted dates, complete paths) is stated
+ * where it applies — on the chart, in its details, or in About & technical proof.
+ */
 const NOTES: Record<string, string[]> = {
-  executive_overview: ["Medians are calculated from eligible detail rows.", "Targets are illustrative, not clinical standards."],
-  ed_flow: ["Medians are calculated from eligible detail rows.", "Calendar trends are unavailable because MIMIC dates are shifted."],
-  lab_performance: ["Medians are calculated from eligible detail rows.", "Correlation does not establish causation.", "Targets are illustrative, not clinical standards."],
-  workflow_bottlenecks: ["Stage means are additive; medians are not.", "Only complete paths, where every stage is measurable, are included."],
-  data_quality: ["Exclusion accounting is shown exactly: it describes pipeline processing, not a patient group."],
+  workflow_bottlenecks: ["Stage means are additive; medians are not."],
 };
 
-function Next({ links, onGo }: { links: NextLink[]; onGo: (slug: string, f: ActiveFilter | null) => void }) {
+/**
+ * Key findings: the interpretation of each chart in this page's main sections, in page order —
+ * the same statements its "Interpret" panel shows (one rule set, one data path).
+ */
+function KeyFindings({ items }: { items: { v: Visual; i: Interpretation }[] }) {
+  if (!items.length) return null;
   return (
-    <nav className="next-links" aria-label="Explore next" data-testid="explore">
-      <ul>
-        {links.map((l) => (
-          <li key={l.slug}>
-            <a
-              href={hrefFor(l.slug)}
-              onClick={(e) => {
-                e.preventDefault();
-                onGo(l.slug, null);
-              }}
-            >
-              {l.text} <span aria-hidden="true">→</span>
-            </a>
+    <section className="page-section" aria-labelledby="key-findings-h" data-testid="key-findings">
+      <div className="section-head">
+        <h2 id="key-findings-h" className="section-label">
+          Key findings
+        </h2>
+        <Tip
+          label="Rule-based"
+          tip="Each finding is the interpretation of the chart named above it, produced by fixed, documented rules from the figures it shows. No AI language model is used. Targets are illustrative, not clinical standards; differences are associations, not evidence of cause."
+          className="indicator-quiet"
+        />
+      </div>
+      <ol className="brief">
+        {items.map(({ v, i }) => (
+          <li key={v.key} className="brief-item" data-testid="key-finding" data-finding-for={v.key}>
+            <p className="brief-figure" aria-hidden={i.finding.numbers.length === 0}>
+              {i.finding.numbers[0]?.display ?? ""}
+            </p>
+            <div className="brief-body">
+              <p className="brief-topic">{displayTitle(v)}</p>
+              <p className="brief-text" data-testid="key-finding-text">
+                {i.finding.text}
+              </p>
+              {i.decision_consideration && (
+                <p className="brief-consider">
+                  <span className={`action-tag action-${i.decision_category}`}>{DECISION_LABEL[i.decision_category]}</span> {i.decision_consideration.text}
+                </p>
+              )}
+            </div>
           </li>
         ))}
-      </ul>
-    </nav>
+      </ol>
+    </section>
   );
 }
 
@@ -55,7 +79,7 @@ export interface PageProps {
   onGo: (slug: string, f: ActiveFilter | null) => void;
 }
 
-export default function Page({ def, filter, focus = null, manifest, registry, onFilter, onGo }: PageProps) {
+export default function Page({ def, filter, focus = null, manifest, registry, onFilter }: PageProps) {
   const page = useLoad((p) => p.page(def.product), def.product);
   const doc = page.status === "ready" ? page.data : null;
   const path = doc ? slicePath(doc, filter) : null;
@@ -113,6 +137,18 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
   // The page as displayed (filtered when a slice is active): interpretations read its KPI rows.
   const shown = { ...doc, visuals: doc.visuals.map((v) => resolveVisual(v, active, sliceDoc).visual) };
   const filterIgnored = filter && !active;
+  const findings = layout.findings
+    ? layout.sections
+        .filter((sec) => !sec.kpi)
+        .flatMap((sec) => sec.cards.map((c) => byKey.get(c.views[0])))
+        .filter((v): v is Visual => !!v)
+        .map((v) => {
+          const r = resolveVisual(v, active, sliceDoc).visual;
+          return { v: r, i: interpretVisual(r, publishedContext(shown, r)) };
+        })
+        .filter((x): x is { v: Visual; i: Interpretation } => x.i !== null)
+        .slice(0, 4)
+    : [];
 
   const card = (spec: CardSpec) => {
     if (spec.panel === "lineage") return <PipelineLineage key={spec.id} page={doc} manifest={manifest} registry={registry} />;
@@ -155,15 +191,18 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
   return (
     <div className="page" data-testid={`page-${def.slug}`}>
       <header className="page-head">
-        <h1 ref={heading} className="page-title" tabIndex={-1}>
-          {def.heading}
-        </h1>
+        <div className="page-title-row">
+          <h1 ref={heading} className="page-title" tabIndex={-1}>
+            {def.heading}
+          </h1>
+          <AssuranceIndicator />
+        </div>
         <p className="page-question">{def.question}</p>
-        <ul className="page-notes">
-          {(NOTES[def.product] ?? []).map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
+        {(NOTES[def.product] ?? []).map((n) => (
+          <p key={n} className="page-note" data-testid="page-note">
+            {n}
+          </p>
+        ))}
       </header>
       {filterIgnored && (
         <p role="status" className="notice">
@@ -184,12 +223,12 @@ export default function Page({ def, filter, focus = null, manifest, registry, on
             <div className="grid-cards">{s.cards.map(card)}</div>
           </section>
         ),
-      ).flatMap((el, i) => (i === 0 && layout.next ? [el, <Next key="next" links={layout.next} onGo={onGo} />] : [el]))}
+      ).flatMap((el, i) => (i === 0 && layout.findings ? [el, <KeyFindings key="findings" items={findings} />] : [el]))}
       {layout.detail && layout.detail.length > 0 && (
         <details className="more-detail" open={detailOpen} onToggle={(e) => setDetailOpen(e.currentTarget.open)} data-testid="more-detail">
           <summary>
-            <span className="section-label">More detail</span>
-            <span className="more-detail-list">{layout.detail.map((d) => byKey.get(d.views[0])?.title).filter(Boolean).join(" · ")}</span>
+            <span className="section-label">{layout.detailLabel ?? "More detail"}</span>
+            <span className="more-detail-list">{layout.detail.map((d) => byKey.get(d.views[0])).filter((v): v is Visual => !!v).map(displayTitle).join(" · ")}</span>
           </summary>
           <div className="grid-cards">{detailOpen && layout.detail.map(card)}</div>
         </details>

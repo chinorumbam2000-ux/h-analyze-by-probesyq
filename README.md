@@ -244,6 +244,7 @@ npm test && npm run build && npx playwright test
 | [Healthcare Data Workspace](docs/workspace.md) | Analyze Your Data: files, mapping, quality rules, metrics, privacy, performance |
 | [Analytical assurance](docs/assurance.md) | Statistical contract, independent reference, golden and differential tests, data reliability framework |
 | [Executive interpretation](docs/interpretation.md) | Interpretation rules, language, decision considerations, Executive Summary |
+| [Executive presentation](docs/executive-presentation.md) | Board-facing hierarchy, chart card anatomy, duplicate-control rule |
 | [Data policy](docs/data-policy.md) | Open vs credentialed data, disclosure control, AI data rule |
 | [Decision records](docs/adr/) | ADR-001 to ADR-012 |
 | [Master blueprint](docs/master-blueprint.md) · [Dataset selection](docs/dataset-selection.md) | The original plan and dataset evaluation |

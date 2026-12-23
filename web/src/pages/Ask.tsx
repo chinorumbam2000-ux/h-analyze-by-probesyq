@@ -10,7 +10,7 @@ import { AnswerVisual, EvidencePanel, FigureList } from "../components/AskParts"
 import { useLoad, useProvider } from "../data/context";
 import type { Manifest, Registry } from "../data/types";
 import type { Go } from "../lib/route";
-import { ASK_PAGE, WORKSPACE_PAGE, hrefFor, pageForProduct } from "../lib/route";
+import { ASK_PAGE, hrefFor, pageForProduct } from "../lib/route";
 import { askBridge } from "../workspace/bridge";
 
 /** Side-by-side evidence panel from this width; below it, evidence collapses under each answer. */
@@ -272,27 +272,15 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
           {ASK_PAGE.heading}
         </h1>
         <p className="page-question">
-          {link
-            ? `Ask questions about your analysis (${link.workflowLabel}). Every numerical answer is computed locally from approved workspace metrics.`
-            : ASK_PAGE.question}
+          {link ? `Questions about your analysis (${link.workflowLabel}), answered from approved workspace metrics.` : ASK_PAGE.question}
         </p>
-        {link ? (
-          <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
-            <li title="Answers use the metrics defined for your confirmed mapping.">Approved workspace metrics</li>
-            <li title="Metric, sample size, filters, data quality and limitations.">Evidence for every number</li>
-            <li title="Your file stays in this browser; no external AI model is used.">Processed locally</li>
-          </ul>
-        ) : (
-          <ul className="ask-value" aria-label="How Ask H-Analyze answers" data-testid="ask-trust">
-            <li title="Answers read the same registry-defined, tested results as the dashboard.">Governed metrics</li>
-            <li title="Metric, sample size, data quality, source query and data tier.">Evidence for every number</li>
-            <li title="Withheld cells stay withheld: never shown, ranked or approximated.">Disclosure-safe</li>
-          </ul>
-        )}
+        <p className="ask-trust" data-testid="ask-trust">
+          {link ? "Computed locally from your file · evidence for every number · no AI language model" : "Governed, disclosure-safe results · evidence for every number · no SQL, no AI language model"}
+        </p>
       </header>
 
-      <div className="ask-context" data-testid="ask-context">
-        {bridge.link ? (
+      {bridge.link && (
+        <div className="ask-context" data-testid="ask-context">
           <div className="seg" role="group" aria-label="Analysis context">
             <span className="seg-label">Analysis</span>
             <button type="button" aria-pressed={!link} onClick={() => askBridge.setContext("public")}>
@@ -302,22 +290,8 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
               My data
             </button>
           </div>
-        ) : (
-          <p className="hint">
-            To ask about your own laboratory or ED data, build an analysis in{" "}
-            <a
-              href={hrefFor(WORKSPACE_PAGE.slug)}
-              onClick={(e) => {
-                e.preventDefault();
-                onGo(WORKSPACE_PAGE.slug);
-              }}
-            >
-              {WORKSPACE_PAGE.nav}
-            </a>
-            .
-          </p>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className={`ask-layout ${wide ? "is-wide" : ""}`}>
         <section className="ask-main card" aria-labelledby="ask-conv-h">
@@ -395,13 +369,11 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
             </div>
             {link ? (
               <p id="ask-hint" className="hint">
-                Each question maps to a registered workspace intent over approved metrics, never to free SQL, and is answered in this browser without an external AI model.
                 Follow-ups such as “What about P90?” use the previous question. Clinical, causal and record-level questions are declined.
               </p>
             ) : (
               <p id="ask-hint" className="hint">
-                Each question maps to {reg?.intents ? `one of ${reg.intents}` : "a"} registered intent{reg?.intents ? "s" : ""}, never to free SQL. Follow-ups such as “What about P90?”
-                use the previous question. Calendar, clinical and patient-level questions are declined.
+                Follow-ups such as “What about P90?” use the previous question. Calendar, clinical and patient-level questions are declined.
               </p>
             )}
           </form>

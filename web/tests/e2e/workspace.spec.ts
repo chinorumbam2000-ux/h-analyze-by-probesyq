@@ -67,11 +67,11 @@ function edCsv(rows: number): string {
 }
 
 test.describe("Healthcare Data Workspace", () => {
-  test("is reachable from the header and the overview, and explains local processing", async ({ page }) => {
+  test("is reachable from the header, and explains local processing", async ({ page }) => {
     const errors = watchConsole(page);
     await page.goto("./");
-    await expect(page.getByTestId("modes")).toContainText("Explore Public Analytics");
-    await expect(page.getByTestId("modes")).toContainText("Analyze Your Data");
+    // One route to the workspace: the header action (the Overview repeats no mode block).
+    await expect(page.getByTestId("modes")).toHaveCount(0);
     await page.getByTestId("nav-workspace").click();
     await expect(page).toHaveURL(/#\/workspace$/);
     await expect(page.getByRole("heading", { level: 1, name: "Healthcare Data Workspace" })).toBeVisible();
@@ -115,7 +115,10 @@ test.describe("Healthcare Data Workspace", () => {
     await page.getByTestId("ws-build").click();
 
     await expect(page.getByTestId("ws-analysis")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("ws-badge")).toHaveText("Analysis: My uploaded data");
+    await expect(page.getByTestId("tier-badge")).toContainText("My Data · Local");
+    await page.getByTestId("tier-badge").focus();
+    await expect(page.getByTestId("tier-badge").getByRole("tooltip")).toHaveText("Processed in this browser; not uploaded.");
+    await expect(page.getByTestId("ws-meta")).toHaveText("565 records · 552 analyzed · 4 flagged · 13 excluded");
     const kpis = page.getByTestId("ws-kpi");
     expect(await kpis.count()).toBeGreaterThanOrEqual(4);
     expect(await kpis.count()).toBeLessThanOrEqual(6);
@@ -153,7 +156,8 @@ test.describe("Healthcare Data Workspace", () => {
     await expect(page.getByTestId("ws-workflow-choice")).toBeVisible();
     await expect(page.getByTestId("ws-file-facts")).toHaveCount(0);
     await page.goto("./#/ask");
-    await expect(page.getByTestId("ask-context")).not.toContainText("My data");
+    await expect(page.getByTestId("page-ask")).toBeVisible();
+    await expect(page.getByTestId("ask-context")).toHaveCount(0);
 
     expect(await stored(page)).toEqual({ local: 0, session: 0, idb: [] });
     expect(net.leaks).toEqual([]);

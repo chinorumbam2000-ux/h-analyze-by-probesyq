@@ -1,6 +1,6 @@
 // Analytical assurance and executive interpretation in the browser (ADR-012), at every viewport of
-// playwright.config.ts: "Interpret this chart", the "Calculation verified" and data-reliability
-// indicators, the Technical proof assurance section, the workspace Executive Summary and its print
+// playwright.config.ts: "Interpret this chart", the Overview key findings, the page-level
+// "Analytical checks passed" and data-reliability indicators, the Technical proof assurance section, the workspace Executive Summary and its print
 // view, filter = chart click = summary = Ask, the Data Quality section and a Parquet upload.
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -75,27 +75,55 @@ test.describe("Executive interpretation on the public dashboard", () => {
     await noForbiddenWords(panel);
   });
 
-  test("indicators explain verification and reliability", async ({ page, request }) => {
+  test("indicators explain verification (once per page) and reliability (per chart)", async ({ page, request }) => {
     const res = await request.get("./data/analytical_assurance.json");
     await page.goto("./#/lab");
     const card = page.locator("[data-visual=lab_first_last_by_priority]");
     const rel = card.getByTestId("reliability");
-    await expect(rel).toContainText("Data reliability: Moderate");
+    await expect(rel).toContainText("Reliability: Moderate");
     await rel.focus();
     await expect(rel.getByRole("tooltip")).toBeVisible();
     await expect(rel.getByRole("tooltip")).toContainText("9,202 eligible tests");
-    const verified = card.getByTestId("verified");
+    await expect(rel.getByRole("tooltip")).toContainText("not statistical confidence");
+    // No per-chart verification badge: one page-level indicator, with the exact scope in its tooltip.
+    await expect(page.getByTestId("verified")).toHaveCount(0);
+    const indicator = page.getByTestId("assurance-indicator");
     if (res.ok() && (await res.json()).status === "passed") {
-      await expect(verified).toContainText("Calculation verified");
-      await verified.focus();
-      await expect(verified.getByRole("tooltip")).toHaveText(
-        "This metric's calculation is covered by H-Analyze's cross-engine analytical assurance tests.",
-      );
+      const a = await res.json();
+      await expect(indicator).toHaveCount(1);
+      await expect(indicator).toContainText("Analytical checks passed");
+      await indicator.focus();
+      await expect(indicator.getByRole("tooltip")).toBeVisible();
+      await expect(indicator.getByRole("tooltip")).toContainText(`${a.comparisons.total.toLocaleString("en-US")} comparisons, 0 failed`);
+      await expect(indicator.getByRole("tooltip")).toContainText("Volume, coverage and pipeline counts are checked by the pipeline's data tests");
+      await expect(indicator).not.toContainText(/certified|100% accurate|clinically validated/i);
+      // Each chart's details say whether its calculation is covered.
+      await card.getByTestId("card-menu").click();
+      await page.getByRole("menuitem", { name: "Details and limitations" }).click();
+      await expect(card.getByTestId("card-details")).toContainText("Calculation covered by the cross-engine analytical assurance tests.");
     } else {
-      // Without a passing assurance artifact no metric claims verification.
-      await expect(verified).toHaveCount(0);
+      // Without a passing assurance artifact nothing claims verification.
+      await expect(indicator).toHaveCount(0);
     }
     await noHorizontalScroll(page);
+  });
+
+  test("Overview key findings are the charts' own interpretations, in page order", async ({ page }) => {
+    const errors = watchConsole(page);
+    await page.goto("./#/overview");
+    const findings = page.getByTestId("key-finding");
+    await expect(findings).toHaveCount(4);
+    const keys = await findings.evaluateAll((els) => els.map((e) => e.getAttribute("data-finding-for")!));
+    expect(keys).toEqual(["ed_los_by_acuity", "lab_first_by_priority", "ed_los_target_status", "ed_stage_split"]);
+    for (const key of keys) {
+      const text = (await page.locator(`[data-testid=key-finding][data-finding-for=${key}] [data-testid=key-finding-text]`).innerText()).trim();
+      const card = page.locator(`[data-testid=visual-card][data-visual=${key}]`);
+      await card.getByTestId("interpret-btn").click();
+      await expect(card.getByTestId("interp-finding").locator("p")).toHaveText(text);
+    }
+    await noForbiddenWords(page.getByTestId("key-findings"));
+    await noHorizontalScroll(page);
+    expect(errors).toEqual([]);
   });
 
   test("Technical proof reports the build's analytical assurance", async ({ page, request }) => {
@@ -141,6 +169,10 @@ test.describe("Executive Summary in the Healthcare Data Workspace", () => {
     await expect(page.getByTestId("ws-method")).not.toHaveAttribute("open", "");
     // Data quality in board language, with the technical code available.
     const dq = page.getByTestId("ws-quality-section");
+    // Executive first: the accounting and the most material issue; reason codes one click away.
+    await expect(dq.getByTestId("quality-summary")).toContainText("Most material issue");
+    await expect(dq.getByTestId("quality-table")).not.toBeVisible();
+    await dq.getByText(/^Detailed quality findings/).click();
     await expect(dq.getByTestId("quality-table")).toContainText("Required provider assessment is missing");
     await expect(dq.getByTestId("quality-codes")).not.toBeVisible();
     await dq.getByText("Technical codes").click();
@@ -152,6 +184,7 @@ test.describe("Executive Summary in the Healthcare Data Workspace", () => {
   test("the print view carries the summary, figures and provenance, never row data", async ({ page }) => {
     test.setTimeout(120_000);
     await openSyntheticEd(page);
+    await page.getByTestId("ws-export").click();
     await page.getByTestId("exec-print").click();
     const view = page.getByTestId("exec-print-view");
     await expect(view).toBeVisible();
@@ -191,7 +224,7 @@ test.describe("Executive Summary in the Healthcare Data Workspace", () => {
     // The most important finding is the first finding after the headline (docs/interpretation.md).
     const findings = page.getByTestId("exec-finding");
     const important = (await findings.count()) > 1 ? findings.nth(1) : findings.first();
-    const statement = (await important.locator("p").nth(1).innerText()).trim();
+    const statement = (await important.locator(".brief-text").innerText()).trim();
     // Ask, given the same filter, states the same finding from the same result.
     await page.getByTestId("ws-ask").click();
     const input = page.getByLabel("Ask a question about your analysis");

@@ -36,7 +36,8 @@ export default function Workspace({ registry, onGo }: { registry: Registry; onGo
         <h1 className="page-title" tabIndex={-1}>
           {WORKSPACE_PAGE.heading}
         </h1>
-        <p className="page-question">{WORKSPACE_PAGE.question}</p>
+        {/* The full privacy statement belongs to the Data step; later steps carry the header's "My Data · Local" badge. */}
+        {s.step === "data" && <p className="page-question">{WORKSPACE_PAGE.question}</p>}
       </header>
 
       <div className="ws-bar">

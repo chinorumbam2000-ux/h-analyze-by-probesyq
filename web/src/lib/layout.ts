@@ -40,8 +40,11 @@ export interface PageLayout {
   sections: SectionSpec[];
   /** Compact links shown after the headline figures (Executive Overview only). */
   next?: NextLink[];
-  /** Reconciliation, audit and context views, collapsed under "More detail". */
+  /** Show the key findings briefing (interpretations of this page's charts) after the headline figures. */
+  findings?: boolean;
+  /** Reconciliation, audit and context views, collapsed under "More detail" (or `detailLabel`). */
   detail?: CardSpec[];
+  detailLabel?: string;
   /** Visuals not shown on this page, with where the same result is shown instead. */
   omitted?: Record<string, string>;
   /** Deep-link target for a visual that has no card of its own: the visual key or panel card id that answers it. */
@@ -54,14 +57,10 @@ export const LAYOUT: Record<string, PageLayout> = {
   executive_overview: {
     sections: [
       { label: "Summary", kpi: true, cards: ["kpi_ed_visits", "kpi_ed_los", "kpi_lab_volume", "kpi_lab_first"].map((k) => one(k)) },
-      { label: "Performance", cards: [one("ed_los_by_acuity"), one("lab_first_by_priority")] },
-      { label: "Targets and flow", cards: [one("ed_los_target_status"), one("ed_stage_split")] },
+      { label: "Performance drivers", cards: [one("ed_los_by_acuity"), one("lab_first_by_priority")] },
+      { label: "Targets and workflow", cards: [one("ed_los_target_status"), one("ed_stage_split")] },
     ],
-    next: [
-      { text: "Compare ED flow", slug: "ed-flow" },
-      { text: "Explore laboratory performance", slug: "lab" },
-      { text: "Ask H-Analyze", slug: "ask" },
-    ],
+    findings: true,
     omitted: {
       lab_first_by_care_unit: "Laboratory Performance: First result by care unit (ranking view).",
       lab_care_unit_scatter: "Laboratory Performance: First result by care unit (volume vs TAT view).",
@@ -146,21 +145,25 @@ export const LAYOUT: Record<string, PageLayout> = {
   },
   data_quality: {
     sections: [
+      { label: "Data health", cards: [{ id: "health_summary", views: ["kpi_source_rows", "kpi_tests"], panel: "health", wide: true }] },
       {
-        label: "Pipeline",
-        cards: [
-          { id: "pipeline_lineage", views: [], panel: "lineage", wide: true },
-          { id: "source_findings", views: ["finding_ed_flags", "finding_negative_admission"], panel: "findings", wide: true },
-          { id: "health_summary", views: ["kpi_source_rows", "kpi_tests"], panel: "health", wide: true },
-        ],
+        label: "Material findings",
+        cards: [{ id: "source_findings", views: ["finding_ed_flags", "finding_negative_admission"], panel: "findings", wide: true }],
       },
-      { label: "Reconciliation and exclusions", cards: [one("source_reconciliation"), one("exclusion_rates"), one("exclusion_reasons", true)] },
-      {
-        label: "Source-to-metric funnel",
-        cards: [{ id: "funnel", views: ["funnel_ed_los", "funnel_lab_first"], labels: ["ED LOS", "Lab first result"], wide: true }],
-      },
+      { label: "Pipeline status", cards: [{ id: "pipeline_lineage", views: [], panel: "lineage", wide: true }] },
     ],
-    detail: [one("exclusion_accounting", true), one("pipeline_warnings"), one("lab_first_exclusion_reasons"), one("pipeline_by_layer", true)],
+    // Reconciliation, exclusion tables, the funnel and layer diagnostics: analyst detail, one click away.
+    detail: [
+      one("source_reconciliation"),
+      one("exclusion_rates"),
+      one("exclusion_reasons", true),
+      { id: "funnel", views: ["funnel_ed_los", "funnel_lab_first"], labels: ["ED length of stay", "Laboratory turnaround"], wide: true },
+      one("exclusion_accounting", true),
+      one("pipeline_warnings"),
+      one("lab_first_exclusion_reasons"),
+      one("pipeline_by_layer", true),
+    ],
+    detailLabel: "Technical detail",
   },
 };
 

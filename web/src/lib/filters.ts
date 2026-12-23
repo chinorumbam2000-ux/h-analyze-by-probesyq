@@ -17,9 +17,9 @@ export interface ResolvedVisual {
 export const MODE_BADGE: Record<FilterMode, string> = {
   sliced: "Filtered",
   highlight: "Highlighted",
-  fixed: "All records",
-  not_sliced: "All groups",
-  not_applicable: "N/A for this filter",
+  fixed: "Not filtered",
+  not_sliced: "Not filtered",
+  not_applicable: "Not applicable",
 };
 
 export const MODE_HELP: Record<FilterMode, string> = {

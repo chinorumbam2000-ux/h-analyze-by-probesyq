@@ -39,9 +39,9 @@ The page list is fixed. Each page is one data product. The chart-to-question mat
 | Section | Content |
 |---|---|
 | Summary | KPI cards: ED visits (+ admitted share), ED LOS median / P90 with target chip, lab specimens (+ complete result sets), lab first-result median / P90 / within-target share |
-| (links) | Compare ED flow · Explore laboratory performance · Ask H-Analyze |
-| Performance | Column: ED LOS by acuity with the illustrative-target line · Column: lab first result by priority with the STAT and routine illustrative-target markers |
-| Targets and flow | Donut: ED stays by illustrative-target status · Stage bar: admitted ED pathway by stage |
+| Key findings | The interpretation of each chart below, in page order, with its supporting figure and action category ([executive-presentation.md](executive-presentation.md)) |
+| Performance drivers | Column: ED LOS by acuity with the illustrative-target line · Column: lab first result by priority with the STAT and routine illustrative-target markers |
+| Targets and workflow | Donut: ED stays by illustrative-target status · Stage bar: admitted ED pathway by stage |
 
 Not shown here because the same results have their own home: slowest care units, care-unit scatter and the priority × hour heatmap (Laboratory Performance), the lab exclusion KPI and the eligibility table (Data Quality & Pipeline). No previous-period comparison, no "vs last month" deltas: there is no valid period (ADR-002).
 
@@ -82,7 +82,7 @@ The overall target-status donut is not repeated: the stacked bar shows the same 
 | Pathways | Stage bar: admitted ED pathway, **Mean \| Total** (toggle) · Stage bar: lab pathway, **Mean \| Total** (toggle); each card shows its complete-path n |
 | Stages by group | Stacked bar: ED stage minutes by acuity · Stacked bar: lab stage minutes by priority |
 
-A fixed note on the page: **"Stage means are additive; medians are not."** Only complete paths, where every stage is measurable, are included.
+A fixed note on the page: **"Stage means are additive; medians are not."** Only complete paths, where every stage is measurable, are included (stated in each pathway card's complete-path n and in About & technical proof).
 
 ### 2.5 Data Quality & Pipeline (`data_quality`)
 
@@ -90,10 +90,10 @@ A fixed note on the page: **"Stage means are additive; medians are not."** Only 
 
 | Section | Content |
 |---|---|
-| Pipeline | Lineage from the open demo to this dashboard (rows per layer, dbt test totals) · the three source data-quality findings · pipeline health: rows loaded, rows lost, data-test warnings (with passed / failed), excluded workflows for the two headline measures |
-| Reconciliation and exclusions | Source reconciliation table · exclusion rate by measure · exclusions by reason table |
-| Source-to-metric funnel | **ED LOS \| Lab first result** (toggle) |
-| More detail | Eligibility accounting table · data-quality warnings ranked · lab first-result exclusions by reason and priority · relations and tests by layer |
+| Data health | Rows loaded, rows lost, data-test warnings (with passed / failed), excluded workflows for the two headline measures |
+| Material findings | The three source data-quality findings and how the pipeline treats them |
+| Pipeline status | Lineage from the open demo to this dashboard (rows per layer, dbt test totals) |
+| Technical detail (collapsed) | Source reconciliation table · exclusion rate by measure · exclusions by reason table · source-to-metric funnel (**ED length of stay \| Laboratory turnaround** toggle) · eligibility accounting table · data-quality warnings ranked · lab first-result exclusions by reason and priority · relations and tests by layer |
 
 The three known demo warnings (hadm/disposition mismatch, Pyxis charted outside the ED window, admission before ED arrival) are shown as **documented source realities**, not failures. The pipeline run time (`generated_from.pipeline_run_completed_at`) is the build time, not data freshness: the demo sources are static, versioned files.
 

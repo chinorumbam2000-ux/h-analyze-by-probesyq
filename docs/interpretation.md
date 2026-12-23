@@ -106,7 +106,7 @@ Considerations never prescribe staffing levels, clinical practice, treatment or 
 
 The reliability level comes from the framework in [assurance.md](assurance.md#data-reliability-framework). It is Strong, Moderate or Limited, from documented thresholds, and it is never called statistical confidence.
 
-The panel shows the level, its inputs (for example "Moderate — 9,202 eligible tests, 17.3% excluded.") and the rule that set it. The same level appears on the card's "Data reliability" indicator. Its tooltip gives the inputs, for example "Strong — 2,841 eligible workflows, 2.1% excluded, no unresolved mapping issues."
+The panel shows the level, its inputs (for example "Moderate — 9,202 eligible tests, 17.3% excluded.") and the rule that set it. The same level appears on the card's quiet "Reliability" label. Its tooltip gives the inputs, for example "Strong — 2,841 eligible workflows, 2.1% excluded, no unresolved mapping issues."
 
 ## Executive Summary
 
@@ -133,13 +133,17 @@ The summary shows at most 5 findings. When fewer than 3 meet the rules, it says 
 5. distribution and variation;
 6. volume, target and time patterns;
 7. Data Quality, in board-readable labels with the technical codes in a collapsed list;
-8. detail tables and "About these figures", both collapsed.
+8. detail tables and "Analysis details", both collapsed.
 
 **Groups at a glance.** The executive table shows group, n, median, P90, target status and group reliability. Values under the display minimum carry "†".
 
+## Executive Overview key findings
+
+The public Executive Overview shows **Key findings** after its headline figures. They are the interpretations of the charts in the page's main sections, in page order (at most four). Each is the same statement that chart's *Interpret* panel shows, with its supporting figure and an action category. A browser test checks that each key finding equals its chart's interpretation. Presentation: [executive-presentation.md](executive-presentation.md).
+
 ## Print and save as PDF
 
-"Print executive summary" opens a print view. It contains:
+*Executive summary (print or PDF)* in My Analysis' Export menu opens a print view. It contains:
 - an optional title (with a warning not to enter patient or organisation identifiers) and the scope;
 - the headline figures and the key findings;
 - the group chart, distribution and stage chart, and the groups table;
@@ -156,7 +160,7 @@ These questions are recognised as interpretation requests. Their answers reuse t
 | Question | Public site | My data |
 |---|---|---|
 | Interpret this analysis | interpretations of the Executive Overview charts | the Executive Summary findings |
-| What does this chart mean? | interpretation of the previous answer's chart (asks "Which chart?" if there is none) | points to "Interpret this chart" on the card, then gives the Executive Summary findings |
+| What does this chart mean? | interpretation of the previous answer's chart (asks "Which chart?" if there is none) | points to *Interpret* on the card, then gives the Executive Summary findings |
 | What should I pay attention to? | overview charts whose consideration is not monitor-only | findings after the headline |
 | What is the main bottleneck? | the stage interpretation | the stage interpretation |
 | What is the most important finding? | the first overview interpretation with an action beyond monitoring | the first finding after the headline |
@@ -175,6 +179,7 @@ Each answer lists its evidence: query ids, metrics, groups and sample sizes.
 - `web/tests/unit/workspace/assurance.differential.test.ts`: on every seeded dataset, each interpretation's numbers are traced to the result. Its comparisons, upper tail, largest stage and reliability level are checked against the independent reference.
 - `web/tests/e2e/assurance.spec.ts` (all four viewports):
   - the panel, indicators and tooltips;
+  - Overview key findings equal to each chart's interpretation;
   - the Executive Summary and print view;
   - chart click = filter = summary = Ask;
   - Parquet upload;

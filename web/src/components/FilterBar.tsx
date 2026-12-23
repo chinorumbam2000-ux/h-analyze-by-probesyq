@@ -1,3 +1,8 @@
+// Page filters: one compact row of selects, the active filter as a removable chip, and a single
+// page-level hint (instead of one under every clickable chart). Pages without filters show none.
+// One filter at a time (combining filters would cut groups below the disclosure threshold) and no
+// date filters (MIMIC dates are shifted): both are explained in About & technical proof.
+import { useId } from "react";
 import type { PageFilter } from "../data/types";
 import type { ActiveFilter } from "../lib/filters";
 
@@ -8,14 +13,26 @@ export interface FilterBarProps {
   loading?: boolean;
 }
 
+/** "Priority: STAT ×" — the active filter, cleared by its own button. */
+export function FilterChip({ label, onClear, loading }: { label: string; onClear: () => void; loading?: boolean }) {
+  const id = useId();
+  return (
+    <span className="filter-chip" data-testid="filter-chip">
+      <span id={id}>
+        {label}
+        {loading ? " (loading…)" : ""}
+      </span>
+      <button type="button" onClick={onClear} aria-label="Clear filter" aria-describedby={id}>
+        <span aria-hidden="true">×</span>
+      </button>
+    </span>
+  );
+}
+
+export const FILTER_TIP = "Tip: Select a chart category to filter compatible visuals.";
+
 export default function FilterBar({ filters, active, onChange, loading }: FilterBarProps) {
-  if (!filters.length) {
-    return (
-      <p className="filter-empty" data-testid="filter-bar">
-        Whole-sample views: this page has no filters. Calendar trends are unavailable because MIMIC dates are shifted.
-      </p>
-    );
-  }
+  if (!filters.length) return null;
   const activeLabel = (() => {
     if (!active) return null;
     const pf = filters.find((f) => f.dimension === active.dimension);
@@ -47,24 +64,10 @@ export default function FilterBar({ filters, active, onChange, loading }: Filter
             </div>
           );
         })}
-        <button type="button" className="btn-reset" onClick={() => onChange(null)} disabled={!active}>
-          Reset filters
-        </button>
+        <p className="filter-status" aria-live="polite">
+          {activeLabel ? <FilterChip label={activeLabel} onClear={() => onChange(null)} loading={loading} /> : <span className="filter-tip">{FILTER_TIP}</span>}
+        </p>
       </div>
-      <p className="filter-status" aria-live="polite">
-        {activeLabel ? (
-          <>
-            Filtered to <strong>{activeLabel}</strong>
-            {loading ? " (loading…)" : ""}. Each chart says whether it follows the filter.
-          </>
-        ) : (
-          "No filter: all records."
-        )}{" "}
-        <span className="text-secondary">
-          One filter at a time: combining filters would cut groups below the disclosure threshold. No date
-          filters: MIMIC dates are shifted.
-        </span>
-      </p>
     </section>
   );
 }
