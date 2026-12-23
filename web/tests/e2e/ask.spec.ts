@@ -48,6 +48,7 @@ test("loads from the navigation with title, subtitle, tier and starters, without
   await expect(page.getByText("Every numerical answer is grounded in approved analytical results.")).toBeVisible();
   await expect(page.getByTestId("ask-tier")).toHaveText("Open MIMIC demo · Illustrative sample");
   const starters = page.getByTestId("ask-starters").getByRole("button");
+  await expect(starters.first()).toBeVisible(); // starters render once the registry has loaded
   expect(await starters.count()).toBeGreaterThanOrEqual(6);
   expect(await starters.count()).toBeLessThanOrEqual(10);
   await expect(page.getByText(/clinical AI assistant/i)).toHaveCount(0);
