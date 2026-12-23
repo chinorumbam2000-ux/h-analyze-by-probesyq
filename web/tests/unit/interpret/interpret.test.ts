@@ -297,11 +297,13 @@ describe("contradictions and language", () => {
 
 // ---------------------------------------------------------------- the published snapshot
 const root = resolve(process.cwd(), "public/data");
-const has = existsSync(resolve(root, "manifest.json"));
 const PRODUCTS = ["executive_overview", "lab_performance", "ed_flow", "workflow_bottlenecks", "data_quality"];
+// The exported snapshot exists in the open-demo and Pages jobs, not in the data-free frontend job.
+const has = PRODUCTS.every((p) => existsSync(resolve(root, `products/${p}.json`)));
+// Read lazily: a skipped describe block is still collected.
+const pages = has ? PRODUCTS.map((p) => JSON.parse(readFileSync(resolve(root, `products/${p}.json`), "utf-8")) as ProductPage) : [];
 
 describe.skipIf(!has)("published visuals", () => {
-  const pages = PRODUCTS.map((p) => JSON.parse(readFileSync(resolve(root, `products/${p}.json`), "utf-8")) as ProductPage);
   const all = pages.flatMap((page) => page.visuals.map((v) => ({ page, v })));
 
   it("every chart with a governed result has an interpretation whose numbers trace to the page", () => {
