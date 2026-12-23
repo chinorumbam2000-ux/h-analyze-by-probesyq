@@ -100,7 +100,7 @@ export default function App() {
           <section className="intro" aria-label="About H-Analyze">
             <p>
               H-Analyze transforms healthcare operational data through tested analytical models and governed metrics into interactive dashboards and
-              evidence-grounded decision support.
+              evidence-grounded analytics.
             </p>
             <p className="text-secondary">
               Explore healthcare turnaround-time analytics built from a tested dbt/DuckDB pipeline using real open MIMIC demo data. {tier.scope_note}

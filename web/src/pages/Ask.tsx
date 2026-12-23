@@ -239,7 +239,7 @@ export default function Ask({ manifest, registry, onGo }: { manifest: Manifest; 
             <strong>Governed metrics.</strong> Answers read the same registry-defined, tested results as the dashboard.
           </li>
           <li>
-            <strong>Semantic intents.</strong> Each question maps to {reg ? reg.intents.length : "a set of"} registered intents, never to free SQL.
+            <strong>Semantic intents.</strong> Each question maps to {reg ? `one of ${reg.intents.length}` : "a"} registered intent{reg ? "s" : ""}, never to free SQL.
           </li>
           <li>
             <strong>Evidence for every number.</strong> Metric, sample size, data quality, source query and data tier.

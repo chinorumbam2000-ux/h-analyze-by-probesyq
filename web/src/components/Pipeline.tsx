@@ -1,7 +1,10 @@
-// Data Quality & Pipeline: lineage and the three Phase 3 findings. Every number is read from
+// Data Quality & Pipeline: lineage and the three source data-quality findings. Every number is read from
 // the snapshot (manifest, registry counts and governed results); the text explains treatment.
 import type { Manifest, ProductPage, Registry, Row, Visual } from "../data/types";
 import { cellText, dimValue } from "../lib/present";
+
+/** Display names of the source datasets recorded in manifest.generated_from (PhysioNet titles). */
+const DATASET_NAMES: Record<string, string> = { mimic_iv_demo: "MIMIC-IV Demo", mimic_iv_ed_demo: "MIMIC-IV-ED Demo" };
 
 function visual(page: ProductPage, key: string): Visual | undefined {
   return page.visuals.find((v) => v.key === key);
@@ -19,7 +22,7 @@ export function PipelineLineage({ page, manifest, registry }: { page: ProductPag
   const rel = manifest.pipeline.relations_by_type;
   const src = visual(page, "kpi_source_rows")?.result?.rows[0];
   const rows = (layer: string) => cellText(layerRow(page, layer)?.values.pipeline_relation_rows);
-  const datasets = manifest.generated_from.datasets.map((d) => `${d.dataset.replaceAll("_", " ")} v${d.version}`).join(", ");
+  const datasets = manifest.generated_from.datasets.map((d) => `${DATASET_NAMES[d.dataset] ?? d.dataset.replaceAll("_", " ")} v${d.version}`).join(", ");
   const stages: { name: string; detail: string }[] = [
     { name: "Open MIMIC Demo", detail: datasets },
     { name: "Source Acquisition", detail: "Download with bounded retries; SHA-256 checksums verified" },
@@ -89,9 +92,9 @@ export function Findings({ page }: { page: ProductPage }) {
   return (
     <section className="card card-wide" aria-labelledby="findings-h" data-testid="findings">
       <header className="card-head">
-        <p className="eyebrow">Phase 3 data-quality findings</p>
+        <p className="eyebrow">Source data-quality findings</p>
         <h3 id="findings-h" className="card-question">
-          What did the source data get wrong, and what does the pipeline do about it?
+          What issues did the source data contain, and how does the pipeline handle them?
         </h3>
       </header>
       <div className="findings">
